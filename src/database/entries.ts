@@ -31,6 +31,12 @@ export interface CreateEntryInput {
   occurredEnd?: string | null
   timezone?: string
   comment?: string | null
+  /**
+   * Who writes the entry: the user ("manual", the default) or the app
+   * itself ("app": the "App opened" habit, which also gives an externalId
+   * so that an opening is never saved twice).
+   */
+  origin?: { source: 'app'; externalId: string }
 }
 
 export interface UpdateEntryInput {
@@ -156,8 +162,17 @@ function buildEntry(
   } as Entry
 }
 
+/** An identifier given by the app for its own entries: 1 to 200 characters. */
+function validateExternalId(externalId: unknown): string {
+  if (typeof externalId !== 'string' || externalId.trim().length === 0 || externalId.length > 200) {
+    throw new Error(messages().dbText.invalidExternalId)
+  }
+  return externalId
+}
+
 /**
- * Creates a manual entry for an existing, active habit.
+ * Creates an entry for an existing, active habit: a manual entry, or one
+ * written by the app itself (input.origin).
  *
  * Stopwatch entries can be given either their periods (value) or just a
  * start and end (value null), which creates a single period.
@@ -196,8 +211,8 @@ export async function createEntry(
       occurredStart: timing.occurredStart,
       timezone,
       comment: normalizeComment(input.comment),
-      source: 'manual' satisfies DataSource,
-      externalId: null,
+      source: (input.origin?.source ?? 'manual') satisfies DataSource,
+      externalId: input.origin ? validateExternalId(input.origin.externalId) : null,
       ...initialSyncFields(),
       createdAt: now,
       updatedAt: now,

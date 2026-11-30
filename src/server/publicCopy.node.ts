@@ -26,6 +26,8 @@ export const EXCLUDED = [
   'docs/PHASE5_PLAN.md',
   'docs/PHASE6_PLAN.md',
   'docs/SHARING_PLAN.md',
+  // The owner's decisions and phone tests of voice logging, step by step.
+  'docs/VOICE_LOGGING_PLAN.md',
   'docs/YNAB_PLAN.md',
 ]
 
@@ -43,9 +45,27 @@ export const PERSONAL_PATTERNS: readonly { name: string; pattern: RegExp }[] = [
  */
 export const OWNER_WORDS_FILE = 'public-copy-words.local'
 
-export function ownerWords(path = OWNER_WORDS_FILE): string[] {
+function ownerLines(path: string): string[] {
   if (!existsSync(path)) return []
   return readFileSync(path, 'utf8').split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#'))
+}
+
+const ALLOW_PREFIX = 'allow:'
+
+export function ownerWords(path = OWNER_WORDS_FILE): string[] {
+  return ownerLines(path).filter((line) => !line.startsWith(ALLOW_PREFIX))
+}
+
+/**
+ * Exact phrases the owner chose to make public (lines "allow: <phrase>"
+ * in the same file), e.g. the public repository address: removed from a
+ * line before it is scanned, so the words around them are still caught.
+ */
+export function allowedPhrases(path = OWNER_WORDS_FILE): string[] {
+  return ownerLines(path)
+    .filter((line) => line.startsWith(ALLOW_PREFIX))
+    .map((line) => line.slice(ALLOW_PREFIX.length).trim())
+    .filter(Boolean)
 }
 
 function escapeRegExp(text: string): string {
@@ -63,12 +83,18 @@ export function publicFiles(projectDir: string): string[] {
 }
 
 /** "file:line: what" for every personal match in the copied text files. */
-export function scanForPersonalInformation(dir: string, files: readonly string[], patterns = personalPatterns()): string[] {
+export function scanForPersonalInformation(
+  dir: string,
+  files: readonly string[],
+  patterns = personalPatterns(),
+  allowed: readonly string[] = allowedPhrases(),
+): string[] {
   const found: string[] = []
   for (const file of files) {
     const buffer = readFileSync(join(dir, file))
     if (buffer.includes(0)) continue // binary (images, keystores…)
-    buffer.toString('utf8').split('\n').forEach((line, index) => {
+    buffer.toString('utf8').split('\n').forEach((original, index) => {
+      const line = allowed.reduce((text, phrase) => text.replace(new RegExp(escapeRegExp(phrase), 'gi'), ''), original)
       for (const { name, pattern } of patterns) {
         if (pattern.test(line)) found.push(`${file}:${index + 1}: ${name}`)
       }

@@ -36,3 +36,9 @@ coverage/
 *.njsproj
 *.sln
 *.sw?
+
+# Android release (sharing plan S7): signed APKs and keys never in Git.
+release/
+*.p12
+*.jks
+*.keystore

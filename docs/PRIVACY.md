@@ -57,6 +57,7 @@ region you choose (an EU region is recommended).
 | Map link in the Location section | When you click it, the place's coordinates are sent to OpenStreetMap (openstreetmap.org) in the address of the page that opens. |
 | Goals AI chat (optional, computer only) | Summaries (never raw records) are sent to Ollama, a program running **on your own computer** (127.0.0.1). Nothing goes to an online AI service. |
 | Android permissions | Health Connect, Usage access (screen time), location history files and contacts are **read** on the phone only when you allow it; the app never writes to them. |
+| Voice logging (Android app) | The microphone is used only while you record, after you allow it. Android's **on-device** speech recognition turns your speech into text on the phone; the app never uses online speech recognition, does not keep the recording and sends nothing anywhere. The text is read by simple rules on the phone (no AI), and nothing is saved until you confirm. Hands-free mode reads the check aloud with a voice **installed on the phone** (never an online voice, so your entries are not sent anywhere); it is spoken through the phone's speaker or headphones, so others nearby may hear it. |
 
 ## Your control
 

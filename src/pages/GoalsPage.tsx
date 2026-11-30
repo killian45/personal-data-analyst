@@ -1,19 +1,19 @@
 import { Capacitor } from '@capacitor/core'
 import { useEffect, useState } from 'react'
 
-import { listModels, PREFERRED_MODEL } from '../ai/ollama'
-import { buildMeasures } from '../analysis/measures'
 import type { Measure } from '../analysis/measures'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalForm } from '../components/goals/GoalForm'
+import { GoalPreparation } from '../components/goals/GoalPreparation'
 import { GoalsChat } from '../components/goals/GoalsChat'
 import { ProfileForm } from '../components/goals/ProfileForm'
 import { PageHeading } from '../components/layout/PageHeading'
 import { loadDashboardData } from '../dashboard/loadDashboardData'
+import { buildGoalMeasures, withoutUnusedCategories } from '../goals/goalMeasures'
+import { goalPeriod } from '../goals/goalRange'
 import { goalProgress } from '../goals/goals'
 import type { Goal, GoalsProfile } from '../goals/goals'
 import { deleteGoal, loadGoals, loadProfile, saveGoal, saveProfile } from '../goals/goalsStore'
-import { saveOpinion } from '../goals/opinion'
 import { messages } from '../i18n'
 import { formatInTimezone, getDeviceTimezone } from '../time/time'
 
@@ -31,32 +31,16 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
   const [measures, setMeasures] = useState<Measure[] | null>(null)
   const [goals, setGoals] = useState<Goal[]>([])
   const [profile, setProfile] = useState<GoalsProfile | null>(null)
-  const [view, setView] = useState<{ kind: 'list' } | { kind: 'profile' } | { kind: 'goal'; goal: Goal | null }>({ kind: 'list' })
+  const [view, setView] = useState<{ kind: 'list' } | { kind: 'profile' } | { kind: 'prepare' } | { kind: 'goal'; goal: Goal | null }>({ kind: 'list' })
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [today] = useState(localToday)
-  // The AI's opinions need Ollama on this computer (never on the phone).
-  const [aiModel, setAiModel] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (Capacitor.isNativePlatform()) return
-    let cancelled = false
-    listModels()
-      .then((models) => {
-        if (!cancelled) setAiModel(models.includes(PREFERRED_MODEL) ? PREFERRED_MODEL : (models[0] ?? null))
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
   useEffect(() => {
     let cancelled = false
     Promise.all([loadDashboardData(), loadGoals(), loadProfile()])
       .then(([data, storedGoals, storedProfile]) => {
         if (cancelled) return
-        setMeasures(buildMeasures(data, localToday()))
+        setMeasures(buildGoalMeasures(data, localToday()))
         setGoals(storedGoals)
         setProfile(storedProfile)
       })
@@ -73,9 +57,7 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
   if (!measures || !profile) return <p className="py-8 text-center text-sm text-slate-500">{t.loading}</p>
 
   const statusOf = (goal: Goal) => {
-    const start = formatInTimezone(goal.startUtc, goal.timezone, 'yyyy-MM-dd')
-    const end = formatInTimezone(goal.endUtc, goal.timezone, 'yyyy-MM-dd')
-    return goalProgress(goal, { start, end }, [], today).status
+    return goalProgress(goal, goalPeriod(goal), [], today).status
   }
   const sorted = [...goals].sort((a, b) => ORDER[statusOf(a)] - ORDER[statusOf(b)] || a.endUtc.localeCompare(b.endUtc))
 
@@ -95,6 +77,8 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
             setStatus(t.profileSaved)
           }}
         />
+      ) : view.kind === 'prepare' ? (
+        <GoalPreparation onReady={() => setView({ kind: 'goal', goal: null })} onCancel={() => setView({ kind: 'list' })} />
       ) : view.kind === 'goal' ? (
         <GoalForm
           measures={measures}
@@ -109,7 +93,7 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => { setStatus(''); setView({ kind: 'goal', goal: null }) }} className={primary}>{t.addGoal}</button>
+            <button type="button" onClick={() => { setStatus(''); setView({ kind: 'prepare' }) }} className={primary}>{t.addGoal}</button>
             <button type="button" onClick={() => { setStatus(''); setView({ kind: 'profile' }) }} className={secondary}>{t.setUpAi}</button>
           </div>
           {sorted.length === 0 ? (
@@ -123,16 +107,9 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
                 goal={goal}
                 measures={measures}
                 today={today}
-                profile={profile}
-                aiModel={aiModel}
                 onEdit={() => { setStatus(''); setView({ kind: 'goal', goal }) }}
                 onDelete={async () => {
                   setGoals(await deleteGoal(goal.id))
-                  try {
-                    saveOpinion(goal.id, null)
-                  } catch {
-                    // Storage unavailable: nothing to remove.
-                  }
                   setStatus(t.goalDeleted(goal.title))
                 }}
               />
@@ -143,7 +120,7 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
               {t.chatComputerOnly}
             </p>
           ) : (
-            <GoalsChat measures={measures} goals={goals} profile={profile} today={today} />
+            <GoalsChat measures={withoutUnusedCategories(measures, goals)} goals={goals} profile={profile} today={today} />
           )}
         </>
       )}

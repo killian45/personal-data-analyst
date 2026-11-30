@@ -24,7 +24,9 @@
     "db:status": "DOCKER_HOST=unix://$XDG_RUNTIME_DIR/podman/podman.sock supabase status",
     "android:sync": "npm run build && cap sync android",
     "android:build": "npm run android:sync && cd android && JAVA_HOME=$HOME/.jdks/jdk-21.0.13+9 ANDROID_HOME=$HOME/Android/Sdk ./gradlew assembleDebug",
-    "android:install": "npm run android:build && adb install -r android/app/build/outputs/apk/debug/app-debug.apk"
+    "android:install": "npm run android:build && adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
+    "android:create-key": "sh scripts/android/create-key.sh",
+    "android:release": "sh scripts/android/release.sh"
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

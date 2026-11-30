@@ -20,6 +20,8 @@ export type DataSource =
   | 'android_usage'
   /** Fetched from the user's YNAB budget (docs/YNAB_PLAN.md). */
   | 'ynab'
+  /** Written by the app itself: the "App opened" habit (src/appOpens/appOpens.ts). */
+  | 'app'
 
 /**
  * One period during which a stopwatch was actually running.

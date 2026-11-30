@@ -242,3 +242,17 @@ export async function restoreSleepSession(id: string): Promise<SleepSession> {
     return restored
   })
 }
+
+/**
+ * Whether a saved night (any source, not deleted) overlaps the given times.
+ * Voice logging shows it as a warning: overlapping sessions are combined
+ * by the sleep analysis, not counted twice.
+ */
+export async function hasOverlappingSleep(startUtc: string, endUtc: string): Promise<boolean> {
+  const found = await db.sleepSessions
+    .where('startUtc')
+    .below(endUtc)
+    .filter((session) => session.deletedAt === null && session.endUtc > startUtc)
+    .first()
+  return found !== undefined
+}

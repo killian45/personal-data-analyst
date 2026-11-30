@@ -35,7 +35,6 @@ vi.mock('../components/RestoreBackupPanel', () => ({ RestoreBackupPanel: stub('r
 vi.mock('../components/DeletedDataPanel', () => ({ DeletedDataPanel: stub('deleted') }))
 vi.mock('../components/DeleteAllDataPanel', () => ({ DeleteAllDataPanel: stub('delete all') }))
 vi.mock('../components/DisplayTimezoneSettings', () => ({ DisplayTimezoneSettings: stub('timezone') }))
-vi.mock('../components/SleepTargetsSettings', () => ({ SleepTargetsSettings: stub('sleep targets') }))
 
 function renderPage() {
   return render(

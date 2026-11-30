@@ -7,7 +7,9 @@ import type { CapacitorConfig } from '@capacitor/cli'
 const config: CapacitorConfig = {
   appId: 'com.personaldataanalyst.app',
   appName: 'Personal Data Analyst',
-  webDir: 'dist',
+  // The public release APK uses the public build (no built-in server):
+  // scripts/android/release.sh sets PDA_WEB_DIR=dist-public.
+  webDir: process.env.PDA_WEB_DIR ?? 'dist',
   android: {
     // Never load content over plain http.
     allowMixedContent: false,

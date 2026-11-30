@@ -45,3 +45,8 @@ export function allMessages(): readonly Messages[] {
 export function messages(): Messages {
   return CATALOGUES[getLanguage()]
 }
+
+/** The texts of a given language (the spoken recap uses the speech language). */
+export function messagesFor(language: Language): Messages {
+  return CATALOGUES[language]
+}

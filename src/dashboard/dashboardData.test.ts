@@ -11,7 +11,7 @@ import { SCREEN_TIME_DAILY } from '../screenTime/screenTime'
 import { saveChosenApps } from '../settings/dashboardScreenTimeApps'
 import { saveChosenCategories } from '../settings/dashboardYnabCategories'
 import { saveSectionMetrics, loadMetricSelection, metricsForSection, parseMetricSelection } from '../settings/dashboardMetrics'
-import { saveSleepTargets } from '../settings/sleepTargets'
+import { putSetting } from '../database/settings'
 import { YNAB_MEASUREMENT } from '../ynab/ynabRecord'
 import { processSleep } from '../sleep/engine/processSleep'
 
@@ -274,14 +274,15 @@ describe('dashboard settings and loading', () => {
     const removed = await createEntry({ habitId: water.id, value: 2, occurredStart: '2026-11-09T09:00:00.000Z' })
     await deleteEntry(removed.id)
     await createManualSleepSession({ startUtc: '2026-11-08T22:30:00Z', endUtc: '2026-11-09T06:00:00Z' })
-    await saveSleepTargets({ sleepDuration: '8:00', bedtime: '', wakeTime: '' })
+    // Stored by an older version: kept, no longer used.
+    await putSetting('target.sleepDuration', '8:00')
 
     const data = await loadDashboardData()
 
     expect(data.habits.map((habit) => habit.name)).toEqual(['Water'])
     expect(data.entries).toHaveLength(1)
     expect(data.sleep.nights).toHaveLength(1)
-    expect(data.targets.sleepDurationMinutes).toBe(480)
+    expect(data.goals).toEqual([])
     expect(data.displayTimezone).toBe('event')
   })
 

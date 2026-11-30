@@ -35,6 +35,8 @@ interface TimeSeriesChartProps {
   /** Fixed y range; otherwise from 0 for bars, around the data for lines. */
   yDomain?: [number, number]
   target?: number | null
+  /** Levels of the goals shown (a line each). */
+  goalLevels?: readonly number[]
   /** Draw the moving average (orange line) when points carry one. */
   showAverage?: boolean
 }
@@ -60,6 +62,7 @@ export function TimeSeriesChart({
   formatTick,
   yDomain,
   target = null,
+  goalLevels = [],
   showAverage = false,
 }: TimeSeriesChartProps) {
   const theme = useChartTheme()
@@ -70,6 +73,8 @@ export function TimeSeriesChart({
   if (target !== null) {
     values.push(target)
   }
+  values.push(...goalLevels)
+
 
   const domain: [number, number] = yDomain ??
     (kind === 'bar'
@@ -127,7 +132,7 @@ export function TimeSeriesChart({
             }
             cursor={kind === 'bar' ? { fill: theme.grid, opacity: 0.5 } : { stroke: theme.axis, strokeWidth: 1 }}
           />
-          {target !== null && (
+          {target !== null && !goalLevels.includes(target) && (
             <ReferenceLine
               y={target}
               stroke={theme.target}
@@ -135,6 +140,16 @@ export function TimeSeriesChart({
               label={{ value: messages().dashboard.target, position: 'insideTopRight', fill: theme.axis, fontSize: 11 }}
             />
           )}
+          {goalLevels.map((level) => (
+            <ReferenceLine
+              key={level}
+              y={level}
+              stroke={theme.target}
+              strokeWidth={1}
+              strokeDasharray="4 3"
+              label={{ value: messages().dashboard.goal.line, position: 'insideTopRight', fill: theme.axis, fontSize: 11 }}
+            />
+          ))}
           {kind === 'bar' ? (
             <Bar
               dataKey="value"

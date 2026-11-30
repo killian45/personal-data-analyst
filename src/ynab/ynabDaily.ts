@@ -110,7 +110,7 @@ export function spendingByCategory(samples: readonly ExternalSample[], today: st
       let milli = 0
       if (day) {
         for (const [name, amount] of day) {
-          if (key === OTHER_CATEGORY ? grouped.has(name) : name === key) milli += amount
+          if (key === OTHER_CATEGORY && grouped.size > 0 ? grouped.has(name) : name === key) milli += amount
         }
       }
       return { date, value: milli / 1000 }

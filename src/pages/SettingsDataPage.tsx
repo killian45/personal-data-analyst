@@ -18,7 +18,6 @@ import { PageHeading } from '../components/layout/PageHeading'
 import { SettingsGroup } from '../components/layout/SettingsGroup'
 import { RestoreBackupPanel } from '../components/RestoreBackupPanel'
 import { ScreenTimeImportPanel } from '../components/ScreenTimeImportPanel'
-import { SleepTargetsSettings } from '../components/SleepTargetsSettings'
 import { TimelineImportPanel } from '../components/TimelineImportPanel'
 import { DEFAULT_DEVICE_IMPORTS, getDeviceImports, subscribeDeviceImports } from '../settings/deviceImports'
 import { getFeatures, subscribeFeatures } from '../settings/features'
@@ -103,8 +102,6 @@ export function SettingsDataPage({
               setDisplayTimezone(await saveDisplayTimezone(value))
             }}
           />
-
-          <SleepTargetsSettings key={`targets-${restoreCount}`} />
         </SettingsGroup>
 
         <SettingsGroup title={messages().features.groupTitle} description={messages().features.groupDescription}>

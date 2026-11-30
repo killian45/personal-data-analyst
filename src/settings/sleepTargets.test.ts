@@ -1,13 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-
-import { db } from '../database/db'
+import { describe, expect, it } from 'vitest'
 
 import {
   clockTargetToAxisHours,
   isValidSleepTargetValue,
-  loadSleepTargets,
   parseDurationHM,
-  saveSleepTargets,
 } from './sleepTargets'
 
 describe('parseDurationHM', () => {
@@ -46,56 +42,5 @@ describe('isValidSleepTargetValue', () => {
     expect(isValidSleepTargetValue('target.bedtime', '23:00')).toBe(true)
     expect(isValidSleepTargetValue('target.bedtime', '11 PM')).toBe(false)
     expect(isValidSleepTargetValue('displayTimezone', 'anything')).toBe(true)
-  })
-})
-
-describe('saving and loading sleep targets', () => {
-  beforeEach(async () => {
-    await db.delete()
-    await db.open()
-  })
-
-  afterEach(async () => {
-    db.close()
-    await db.delete()
-  })
-
-  it('has no targets by default', async () => {
-    expect(await loadSleepTargets()).toEqual({ sleepDurationMinutes: null, bedtime: null, wakeTime: null })
-  })
-
-  it('saves typed targets in normalised form and removes empty ones', async () => {
-    await saveSleepTargets({ sleepDuration: '7h30', bedtime: '23h00', wakeTime: '7:00' })
-
-    expect(await loadSleepTargets()).toEqual({ sleepDurationMinutes: 450, bedtime: '23:00', wakeTime: '07:00' })
-    expect((await db.settings.get('target.sleepDuration'))?.value).toBe('7:30')
-
-    await saveSleepTargets({ sleepDuration: '', bedtime: '23:00', wakeTime: '' })
-
-    expect(await loadSleepTargets()).toEqual({ sleepDurationMinutes: null, bedtime: '23:00', wakeTime: null })
-    // Removed targets are soft-deleted (so the removal can be synchronised),
-    // keeping their last value.
-    expect(await db.settings.get('target.wakeTime')).toMatchObject({
-      value: '07:00',
-      deletedAt: expect.any(String),
-      syncStatus: 'pending',
-      revision: 2,
-    })
-    // An unchanged target is not rewritten.
-    expect(await db.settings.get('target.bedtime')).toMatchObject({ revision: 1 })
-
-    // Setting it again brings it back.
-    await saveSleepTargets({ sleepDuration: '', bedtime: '23:00', wakeTime: '6:45' })
-    expect((await loadSleepTargets()).wakeTime).toBe('06:45')
-    expect(await db.settings.get('target.wakeTime')).toMatchObject({ deletedAt: null, revision: 3 })
-  })
-
-  it('saves nothing when one value is invalid', async () => {
-    await saveSleepTargets({ sleepDuration: '8:00', bedtime: '', wakeTime: '' })
-
-    await expect(saveSleepTargets({ sleepDuration: '7:00', bedtime: '11 PM', wakeTime: '' })).rejects.toThrow(
-      'Bedtime target: use the 24-hour clock',
-    )
-    expect((await loadSleepTargets()).sleepDurationMinutes).toBe(480)
   })
 })

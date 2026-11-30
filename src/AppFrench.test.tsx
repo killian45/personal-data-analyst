@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import App from './App'
+import { setFeatures } from './settings/features'
 import { db } from './database/db'
 import { createEntry } from './database/entries'
 import { createHabit } from './database/habits'
@@ -14,6 +15,8 @@ import { setLanguage } from './i18n'
  */
 describe('App in French', () => {
   beforeEach(async () => {
+    // The app usage log has its own tests (src/appOpens); here it would add "App opened" entries.
+    setFeatures({ appOpens: false })
     setLanguage('fr')
     await db.delete()
     await db.open()

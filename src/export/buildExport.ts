@@ -119,6 +119,7 @@ const SOURCE_LABELS: Record<string, string> = {
   health_connect: 'Health Connect',
   android_usage: 'Phone',
   import: 'Import',
+  app: 'App',
 }
 
 const MINUTE_MS = 60_000

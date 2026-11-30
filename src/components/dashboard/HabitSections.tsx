@@ -8,9 +8,12 @@ import { checkboxSummary, countSummary } from '../../stats/habitSummaries'
 import type { Observation } from '../../stats/subjects'
 import { daysBetween } from '../../stats/subjects'
 import { messages } from '../../i18n'
+import { bandLevel, bandsIn } from '../../goals/goalRange'
+import type { GoalBand } from '../../goals/goalRange'
 
 import { CountsChart } from './CountsChart'
 import { DataTable } from './DataTable'
+import { GoalLegend } from './GoalLegend'
 import { fullPeriodLabel } from './periodLabels'
 import { StatTiles } from './StatTiles'
 import { SectionOrderControls, type SectionOrder } from './SectionOrderControls'
@@ -47,6 +50,8 @@ interface CheckboxSectionProps {
   range: DateRange
   aggregation: Aggregation
   entryCount: number
+  /** Goals on this habit (default: none). */
+  goals?: readonly GoalBand[]
   order?: SectionOrder
 }
 
@@ -55,11 +60,12 @@ interface CheckboxSectionProps {
  * streaks, and the completion rate per period. Days without an entry are
  * neither done nor failed.
  */
-export function CheckboxSection({ title, daily, range, aggregation, entryCount, order }: CheckboxSectionProps) {
+export function CheckboxSection({ title, daily, range, aggregation, entryCount, goals = [], order }: CheckboxSectionProps) {
   const current = inRange(daily, range)
   const previous = inRange(daily, previousPeriod(range))
   const summary = checkboxSummary(current.map((o) => ({ date: o.date, done: o.value === 1 })), range)
   const delta = deltaVersusPrevious('checkbox', current.map((o) => o.value), previous.map((o) => o.value))
+  const bands = bandsIn(goals, range)
   const series = aggregate(current, range, aggregation)
   const rangeDays = daysBetween(range.start, range.end) + 1
   const t = messages().dashboard
@@ -100,7 +106,10 @@ export function CheckboxSection({ title, daily, range, aggregation, entryCount, 
             formatValue={percent}
             formatTick={percent}
             yDomain={[0, 1]}
+            goalLevels={[...new Set(bands.map((band) => bandLevel(band, aggregation, true)))]}
           />
+
+          <GoalLegend bands={bands} daily={daily} range={range} formatLevel={null} per="day" />
 
           <DataTable
             caption={h.completionRateOf(title)}

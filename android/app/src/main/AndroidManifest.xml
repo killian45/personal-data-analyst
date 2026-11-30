@@ -31,6 +31,11 @@
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
 
+            <!-- Long-press on the icon: "Log by voice" (res/xml/shortcuts.xml). -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+
         </activity>
 
         <!-- Health Connect (Android 14+): the privacy / permission usage
@@ -84,7 +89,22 @@
          never asks to write contacts. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- Voice logging (docs/VOICE_LOGGING_PLAN.md): the microphone, asked
+         only when the user first taps the microphone button. Speech is
+         turned into text on the phone; the recording is never stored. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <queries>
+        <!-- Voice logging: lets the app reach Android's speech recogniser. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+
+        <!-- Voice logging: lets the app reach Android's text-to-speech (the spoken recap). -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+
         <!-- Lets the app find the Health Connect app on Android 13 and older. -->
         <package android:name="com.google.android.apps.healthdata" />
 

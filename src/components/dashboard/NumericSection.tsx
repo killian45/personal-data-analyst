@@ -6,9 +6,12 @@ import type { DateRange } from '../../stats/delta'
 import { movingAverage } from '../../stats/timeseries'
 import type { Observation, SubjectType } from '../../stats/subjects'
 import { messages } from '../../i18n'
+import { bandLevel, bandsIn } from '../../goals/goalRange'
+import type { GoalBand } from '../../goals/goalRange'
 
 import { useChartTheme } from './chartTheme'
 import { DataTable } from './DataTable'
+import { GoalLegend } from './GoalLegend'
 import { MetricChooser } from './MetricChooser'
 import { SectionOrderControls, type SectionOrder } from './SectionOrderControls'
 import { sectionTiles } from './sectionTiles'
@@ -26,6 +29,8 @@ export interface NumericSectionProps {
   range: DateRange
   aggregation: Aggregation
   target: number | null
+  /** Goals on this measure (default: none). */
+  goals?: readonly GoalBand[]
   metricIds: readonly string[]
   onMetricsChange: (metricIds: string[]) => void
   chartKind: 'bar' | 'line'
@@ -61,7 +66,7 @@ export function NumericSection(props: NumericSectionProps) {
   const {
     title, description, subject, unit, daily, range, aggregation, target,
     metricIds, onMetricsChange, chartKind, yDomain, unitOfObservation, extraTiles = [], trace, warnings = [], emptyMessage,
-    order, controls, chart, afterTable,
+    order, controls, chart, afterTable, goals = [],
   } = props
 
   const headingId = useId()
@@ -73,6 +78,8 @@ export function NumericSection(props: NumericSectionProps) {
   const averages = showAverage
     ? new Map(movingAverage(daily, { windowDays: 7, minObservations: 4 }).map((point) => [point.date, point.value]))
     : null
+
+  const bands = bandsIn(goals, range)
 
   const points = stats.series.map((point) => ({
     ...point,
@@ -108,9 +115,12 @@ export function NumericSection(props: NumericSectionProps) {
               formatTick={fmt}
               yDomain={yDomain}
               target={target}
+              goalLevels={[...new Set(bands.map((band) => bandLevel(band, aggregation, false)))]}
               showAverage={showAverage}
             />
           )}
+
+          <GoalLegend bands={bands} daily={daily} range={range} formatLevel={fmt} per={unitOfObservation} />
 
           {showAverage && (
             <p className="flex items-center gap-2 text-xs text-slate-500">

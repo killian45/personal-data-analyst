@@ -69,6 +69,8 @@ const SYNC_STATUSES: SyncStatus[] = ['pending', 'synced', 'conflict']
 const SOURCES: DataSource[] = ['manual', 'health_connect', 'import']
 /** Imported samples can also come from the phone (screen time). */
 const SAMPLE_SOURCES: DataSource[] = [...SOURCES, 'android_usage', 'ynab']
+/** Habit entries may also come from the app itself ("App opened", 2026-11-29). */
+const ENTRY_SOURCES: DataSource[] = [...SOURCES, 'app']
 
 function requireId(value: unknown, field = 'id'): string {
   if (typeof value !== 'string' || value.length === 0 || value.length > 200) {
@@ -208,7 +210,7 @@ export function validateEntryRecord(raw: PlainRecord, habit: Habit | undefined):
       throw new Error(`comment must be text of at most ${MAX_COMMENT_LENGTH} characters`)
     }
 
-    if (!SOURCES.includes(raw.source as DataSource)) {
+    if (!ENTRY_SOURCES.includes(raw.source as DataSource)) {
       throw new Error('invalid source')
     }
 

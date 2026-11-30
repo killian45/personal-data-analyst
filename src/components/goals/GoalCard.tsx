@@ -3,13 +3,12 @@ import { useState } from 'react'
 import type { Measure } from '../../analysis/measures'
 import { aggregate } from '../../dashboard/periods'
 import { baselineText, describeSuccess, formatMeasureValue, formatProgressValue, progressStatusText } from '../../goals/goalFormat'
-import { baselineShare, goalProgress } from '../../goals/goals'
-import type { Goal, GoalsProfile } from '../../goals/goals'
+import { goalPeriod } from '../../goals/goalRange'
+import { baselineShare, goalProgress, goalTargets } from '../../goals/goals'
+import type { Goal } from '../../goals/goals'
 import { formatInTimezone } from '../../time/time'
 import { messages } from '../../i18n'
 import { TimeSeriesChart } from '../dashboard/TimeSeriesChart'
-
-import { GoalOpinion } from './GoalOpinion'
 
 interface GoalCardProps {
   goal: Goal
@@ -17,30 +16,28 @@ interface GoalCardProps {
   today: string
   onEdit: () => void
   onDelete: () => Promise<void>
-  /** With both: the AI's opinion (computer with Ollama only). */
-  profile?: GoalsProfile
-  aiModel?: string | null
 }
 
 const secondary = 'rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100'
 const danger = 'rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50'
 
 /** One goal: what success means, progress so far, the data figure and a chart. */
-export function GoalCard({ goal, measures, today, onEdit, onDelete, profile, aiModel }: GoalCardProps) {
+export function GoalCard({ goal, measures, today, onEdit, onDelete }: GoalCardProps) {
   const t = messages()
   const c = t.goals.card
   const [confirm, setConfirm] = useState(false)
   const success = measures.find((measure) => measure.id === goal.success.measure)
   const progressMeasure = measures.find((measure) => measure.id === goal.progressMeasure)
-  const period = {
-    start: formatInTimezone(goal.startUtc, goal.timezone, 'yyyy-MM-dd'),
-    end: formatInTimezone(goal.endUtc, goal.timezone, 'yyyy-MM-dd'),
-  }
+  const period = goalPeriod(goal)
   const when = (utc: string) => formatInTimezone(utc, goal.timezone, 'dd/MM/yyyy HH:mm')
   const progress = success ? goalProgress(goal, period, success.daily, today) : null
   const baseline = success ? baselineShare(goal, period, success.daily) : null
 
   const statusText = progressStatusText(progress)
+  // Outcome goals: the process measure's own target, if set (since 2026-11-26).
+  const processTarget = goalTargets(goal).find((target) => target.role === 'progress')
+  const processProgress = processTarget && progressMeasure ? goalProgress(processTarget, period, progressMeasure.daily, today) : null
+  const chartTarget = processTarget?.success ?? (progressMeasure?.id === goal.success.measure ? goal.success : null)
 
   return (
     <article aria-label={goal.title} className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -64,6 +61,8 @@ export function GoalCard({ goal, measures, today, onEdit, onDelete, profile, aiM
         </div>
       </div>
 
+      {goal.intention && <p className="break-words text-sm"><span className="font-medium">{c.intention}</span> {goal.intention}</p>}
+
       {!success ? (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{c.measureGone}</p>
       ) : (
@@ -82,8 +81,8 @@ export function GoalCard({ goal, measures, today, onEdit, onDelete, profile, aiM
                 <dd className="text-xs text-slate-600">{c.withData(progress.daysWithData)}</dd>
               </div>
               <div className="rounded-lg bg-slate-50 p-3">
-                <dt className="text-xs text-slate-500">{c.ratings}</dt>
-                <dd className="font-semibold">{c.ratingsValue(goal.ambition, goal.realism)}</dd>
+                <dt className="text-xs text-slate-500">{c.ambitiousRealistic}</dt>
+                <dd className="font-semibold">{goal.ambitiousRealistic === undefined ? c.notAnswered : goal.ambitiousRealistic ? t.goals.form.yes : t.goals.form.no}</dd>
                 {progress.projected !== null && <dd className="text-xs text-slate-600">{c.atThisPace(formatMeasureValue(success, progress.projected))}</dd>}
               </div>
             </dl>
@@ -91,10 +90,16 @@ export function GoalCard({ goal, measures, today, onEdit, onDelete, profile, aiM
           <p className="text-xs text-slate-600">
             {baselineText(goal, success, baseline)}
           </p>
-          {aiModel && profile && progress?.status !== 'finished' && (
-            <GoalOpinion goal={goal} measures={measures} profile={profile} today={today} model={aiModel} />
-          )}
         </>
+      )}
+
+      {processTarget && progressMeasure && processProgress && (
+        <p className="text-sm">
+          <span className="font-medium">{c.processTarget}</span> {describeSuccess(processTarget, progressMeasure)}.{' '}
+          {processProgress.value === null
+            ? progressStatusText(processProgress)
+            : c.processSoFar(formatProgressValue(processTarget, progressMeasure, processProgress.value), progressStatusText(processProgress).toLowerCase())}
+        </p>
       )}
 
       {progressMeasure && (
@@ -105,7 +110,7 @@ export function GoalCard({ goal, measures, today, onEdit, onDelete, profile, aiM
           seriesName={progressMeasure.label}
           formatValue={(value) => formatMeasureValue(progressMeasure, value)}
           formatTick={(value) => formatMeasureValue(progressMeasure, value)}
-          target={progressMeasure.id === goal.success.measure && !goal.success.rule.startsWith('total-') && progressMeasure.kind !== 'binary' ? goal.success.target : null}
+          target={chartTarget && !chartTarget.rule.startsWith('total-') && progressMeasure.kind !== 'binary' ? chartTarget.target : null}
         />
       )}
       <p className="text-xs text-slate-500">{c.progress(progressMeasure ? progressMeasure.label : null)}</p>

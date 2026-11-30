@@ -4,6 +4,8 @@ import type { LocationMeasure } from '../location/dailyLocation'
 import { LOCATION_TYPES } from '../location/location'
 import { SCREEN_TIME_DAILY } from '../screenTime/screenTime'
 import { loadAwayPlace, loadLocationMeasure, loadPlaceNames } from '../settings/dashboardLocation'
+import { loadGoals } from '../goals/goalsStore'
+import type { Goal } from '../goals/goals'
 import { loadFormulas } from '../formulas/formulas'
 import type { FormulaDefinition } from '../formulas/formulas'
 import { loadMetricSelection } from '../settings/dashboardMetrics'
@@ -17,8 +19,6 @@ import { HEALTH_MEASUREMENT_TYPES } from '../healthData/healthData'
 import { YNAB_MEASUREMENT } from '../ynab/ynabRecord'
 import { loadDisplayTimezone } from '../settings/displayTimezone'
 import type { DisplayTimezone } from '../settings/displayTimezone'
-import { loadSleepTargets } from '../settings/sleepTargets'
-import type { SleepTargets } from '../settings/sleepTargets'
 import { processSleep } from '../sleep/engine/processSleep'
 import type { SleepAnalysis } from '../sleep/engine/processSleep'
 
@@ -43,7 +43,8 @@ export interface DashboardData {
   /** The user's custom measures ("My formulas"). */
   formulas: FormulaDefinition[]
   displayTimezone: DisplayTimezone
-  targets: SleepTargets
+  /** The user's goals: points are shown in or out of their range. */
+  goals: Goal[]
   metricSelection: MetricSelection
   /** Saved section order (null: default order). */
   sectionOrder: string[] | null
@@ -101,7 +102,7 @@ async function allNamed<T extends Record<string, Promise<unknown>>>(
 function loadSettings() {
   return allNamed({
     displayTimezone: loadDisplayTimezone(),
-    targets: loadSleepTargets(),
+    goals: loadGoals(),
     metricSelection: loadMetricSelection(),
     sectionOrder: loadSectionOrder(),
     locationMeasure: loadLocationMeasure(),

@@ -5,6 +5,9 @@ import { isAppleMobile } from '../platform/appleMobile'
  * How to install the web version (sharing plan S6): computer, Android,
  * iPhone with its limits. Shown in the web version only.
  */
+/** The public project's latest Android release (APK and its .sha256), docs/ANDROID_INSTALL.md. */
+export const ANDROID_RELEASES_URL = 'https://github.com/killian45/personal-data-analyst/releases/latest'
+
 export function InstallPanel() {
   const t = messages().install
   const apple = isAppleMobile()
@@ -22,6 +25,16 @@ export function InstallPanel() {
         <div>
           <dt className="font-medium">{t.android}</dt>
           <dd className="text-slate-600">{t.androidText}</dd>
+          <dd className="mt-1">
+            <a
+              href={ANDROID_RELEASES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-blue-700 underline hover:no-underline"
+            >
+              {t.androidLink}
+            </a>
+          </dd>
         </div>
         <div>
           <dt className="font-medium">{t.computer}</dt>

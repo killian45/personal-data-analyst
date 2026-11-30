@@ -19,15 +19,36 @@
 
 export const FEATURES_STORAGE_KEY = 'pda.features'
 
-export const FEATURES = ['crm', 'goals', 'location', 'screenTime', 'ynab'] as const
+export const FEATURES = ['crm', 'goals', 'location', 'screenTime', 'ynab', 'voice', 'appOpens'] as const
 export type Feature = (typeof FEATURES)[number]
 export type FeatureSwitches = Readonly<Record<Feature, boolean>>
 
 /** Existing installs, and anything unreadable: everything on. */
-export const ALL_FEATURES_ON: FeatureSwitches = { crm: true, goals: true, location: true, screenTime: true, ynab: true }
+export const ALL_FEATURES_ON: FeatureSwitches = {
+  crm: true,
+  goals: true,
+  location: true,
+  screenTime: true,
+  ynab: true,
+  voice: true,
+  appOpens: true,
+}
 
-/** What the welcome screen proposes to new people (owner decision 2026-11-21: CRM on). */
-export const NEW_PERSON_FEATURES: FeatureSwitches = { crm: true, goals: false, location: false, screenTime: false, ynab: false }
+/**
+ * What the welcome screen proposes to new people (owner decisions: CRM on
+ * 2026-11-21; voice logging on 2026-11-29 — Android app only, and the
+ * microphone is only asked for when first used; app usage log on
+ * 2026-11-29).
+ */
+export const NEW_PERSON_FEATURES: FeatureSwitches = {
+  crm: true,
+  goals: false,
+  location: false,
+  screenTime: false,
+  ynab: false,
+  voice: true,
+  appOpens: true,
+}
 
 /** Reads the stored value; anything missing or not a boolean counts as on. */
 export function parseFeatures(text: string | null): FeatureSwitches {

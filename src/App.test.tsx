@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from './App'
+import { setFeatures } from './settings/features'
 import { db } from './database/db'
+import { putSetting } from './database/settings'
 import { createEntry } from './database/entries'
 import { createHabit } from './database/habits'
 
@@ -13,6 +15,8 @@ import { createHabit } from './database/habits'
  */
 describe('App navigation', () => {
   beforeEach(async () => {
+    // The app usage log has its own tests (src/appOpens); here it would add "App opened" entries.
+    setFeatures({ appOpens: false })
     await db.delete()
     await db.open()
   })
@@ -270,16 +274,14 @@ describe('App navigation', () => {
     expect(await db.habits.count()).toBe(0)
   })
 
-  it('saves sleep targets in Settings & Data', async () => {
+  it('has no sleep targets in Settings & Data any more (goals replaced them); stored ones are kept', async () => {
+    await putSetting('target.bedtime', '23:00')
     render(<App />)
 
     await userEvent.click(screen.getByRole('button', { name: 'Settings & Data' }))
-    await userEvent.type(await screen.findByLabelText('Sleep duration'), '7:30')
-    await userEvent.type(screen.getByLabelText('Bedtime'), '23:00')
-    await userEvent.click(screen.getByRole('button', { name: 'Save sleep targets' }))
-
-    expect(await screen.findByText('Sleep targets saved.')).toBeInTheDocument()
-    expect((await db.settings.get('target.bedtime'))?.value).toBe('23:00')
+    expect(await screen.findByRole('heading', { name: 'Settings & Data' })).toBeInTheDocument()
+    expect(screen.queryByText('Sleep targets')).not.toBeInTheDocument()
+    expect(await db.settings.get('target.bedtime')).toMatchObject({ value: '23:00', deletedAt: null })
   })
 
   it('opens the Dashboard through the navigation and shows logged sleep', async () => {

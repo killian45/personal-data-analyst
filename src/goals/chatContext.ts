@@ -3,10 +3,10 @@ import type { ChatMessage } from '../ai/ollama'
 import { buildSummaryFacts } from '../ai/summaryFacts'
 import type { Measure } from '../analysis/measures'
 import { addDays } from '../stats/subjects'
-import { formatInTimezone } from '../time/time'
 
 import { allTimeText, baselineText, describeSuccess, formatProgressValue, progressStatusText } from './goalFormat'
-import { baselineShare, goalProgress } from './goals'
+import { baselineShare, goalProgress, goalTargets } from './goals'
+import { goalPeriod } from './goalRange'
 import type { Goal, GoalsProfile } from './goals'
 
 /**
@@ -82,17 +82,13 @@ function dmy(date: string): string {
   return date.split('-').reverse().join('/')
 }
 
-function goalPeriod(goal: Goal): { start: string; end: string } {
-  return { start: formatInTimezone(goal.startUtc, goal.timezone, 'yyyy-MM-dd'), end: formatInTimezone(goal.endUtc, goal.timezone, 'yyyy-MM-dd') }
-}
-
-/** One goal with the app's figures, as the AI receives it (chat and opinion). */
+/** One goal with the app's figures, as the AI receives it in the chat. */
 export function goalLine(goal: Goal, measures: readonly Measure[], today: string): string {
   const period = goalPeriod(goal)
   const success = measures.find((measure) => measure.id === goal.success.measure)
   const t = messages().ai.goal
   const head = t.head(goal.title, t.kinds[goal.kind], dmy(period.start), dmy(period.end))
-  if (!success) return `${head}${t.measureGone(goal.ambition, goal.realism)}`
+  if (!success) return `${head}${t.measureGone}`
   const progress = goalProgress(goal, period, success.daily, today)
   const when = progress.status === 'in-progress' ? t.inProgress(progress.daysElapsed, progress.daysTotal) : progress.status === 'not-started' ? t.notStarted : t.finished
   const parts = [`${head}${t.when(when)}`, t.success(describeSuccess(goal, success))]
@@ -102,11 +98,21 @@ export function goalLine(goal: Goal, measures: readonly Measure[], today: string
   } else if (progress.status !== 'not-started') {
     parts.push(t.noData)
   }
+  // Outcome goals: the process measure's own target (since 2026-11-26).
+  const processTarget = goalTargets(goal).find((target) => target.role === 'progress')
+  const processMeasure = processTarget && measures.find((measure) => measure.id === goal.progressMeasure)
+  if (processTarget && processMeasure) {
+    parts.push(t.processTarget(describeSuccess(processTarget, processMeasure)))
+    const processProgress = goalProgress(processTarget, period, processMeasure.daily, today)
+    if (processProgress.value !== null) {
+      parts.push(t.soFar(formatProgressValue(processTarget, processMeasure, processProgress.value), progressStatusText(processProgress).toLowerCase(), processProgress.daysWithData))
+    }
+  }
   parts.push(baselineText(goal, success, baselineShare(goal, period, success.daily)))
   // Older data too (the card's figure covers 90 days), when there is any.
   const allTime = baselineShare(goal, period, success.daily, null)
   if (allTime && allTime.first < addDays(period.start, -90)) parts.push(allTimeText(goal, success, allTime))
-  parts.push(t.ratings(goal.ambition, goal.realism))
+  if (goal.ambitiousRealistic !== undefined) parts.push(t.ambitiousRealistic(goal.ambitiousRealistic))
   return parts.join(' ')
 }
 

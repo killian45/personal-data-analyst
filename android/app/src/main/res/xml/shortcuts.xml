@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press on the app icon: "Log by voice" opens the app on Data
+     Logging and starts a voice recording (hands-free voice logging,
+     docs/VOICE_LOGGING_PLAN.md). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="voice_log"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="com.personaldataanalyst.app.VOICE_LOG"
+            android:targetPackage="com.personaldataanalyst.app"
+            android:targetClass="com.personaldataanalyst.app.MainActivity" />
+    </shortcut>
+</shortcuts>

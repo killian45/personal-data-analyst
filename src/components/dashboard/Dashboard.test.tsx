@@ -7,7 +7,10 @@ import { createEntry } from '../../database/entries'
 import { createHabit } from '../../database/habits'
 import { createManualSleepSession } from '../../database/sleepSessions'
 import { saveSectionMetrics, STATISTIC_IDS } from '../../settings/dashboardMetrics'
-import { saveSleepTargets } from '../../settings/sleepTargets'
+import { saveGoal } from '../../goals/goalsStore'
+import type { Goal } from '../../goals/goals'
+import { setFeatures } from '../../settings/features'
+import { LIGHT_THEME } from './chartTheme'
 import { buildScreenTimeDedupeKey } from '../../screenTime/screenTime'
 import { planLocationImport } from '../../import/locationImport'
 import { movement, timelineJson, visit } from '../../import/testTimeline'
@@ -41,6 +44,19 @@ function section(name: string): HTMLElement {
   return screen.getByRole('region', { name })
 }
 
+/** A goal from 4 to 30 November 2026. */
+const goalOn = (measure: string, success: Omit<Goal['success'], 'measure'>, changes: Partial<Goal> = {}): Goal => ({
+  id: crypto.randomUUID(), intention: 'Why', title: 'My goal', ambitiousRealistic: true, kind: 'process', progressMeasure: measure,
+  success: { measure, ...success }, startUtc: '2026-11-04T13:00:00.000Z', endUtc: '2026-11-30T13:00:00.000Z', timezone: 'America/New_York',
+  createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z', ...changes,
+})
+
+/** Charts are only drawn when they have a size (the test browser has none). */
+function drawCharts() {
+  const size = { x: 0, y: 0, left: 0, top: 0, right: 600, bottom: 224, width: 600, height: 224 }
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ ...size, toJSON: () => size })
+}
+
 describe('Dashboard', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -51,6 +67,7 @@ describe('Dashboard', () => {
 
   afterEach(async () => {
     cleanup()
+    vi.restoreAllMocks()
     vi.useRealTimers()
     db.close()
     await db.delete()
@@ -125,9 +142,9 @@ describe('Dashboard', () => {
     expect(within(sleep).queryByText('Mean', { selector: 'dt' })).not.toBeInTheDocument()
   })
 
-  it('uses the sleep targets for RMSD, bias and spread', async () => {
+  it('uses the level of a sleep goal for RMSD, bias and spread', async () => {
     await logWeek()
-    await saveSleepTargets({ sleepDuration: '8:00', bedtime: '23:00', wakeTime: '' })
+    await saveGoal(goalOn('sleep:duration', { rule: 'mean-at-least', target: 8, share: null }))
     await saveSectionMetrics('sleepDuration', ['stat:rmsd'])
 
     render(<Dashboard />)
@@ -136,6 +153,88 @@ describe('Dashboard', () => {
     expect(within(sleep).getByText('Around the target (8 h 00 min)')).toBeInTheDocument()
     // Mean 7.8 h − 8 h = −12 min
     expect(within(sleep).getByText('Bias', { selector: 'dt' }).nextSibling).toHaveTextContent('−12 min')
+  })
+
+  it('shows a goal with its line and summary, every bar in the one series colour', async () => {
+    drawCharts()
+    const water = await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
+    for (const [date, value] of [['2026-11-03', 900], ['2026-11-04', 499], ['2026-11-05', 500], ['2026-11-07', 800]] as const) {
+      await createEntry({ habitId: water.id, value, occurredStart: `${date}T16:00:00.000Z`, timezone: 'America/New_York' })
+    }
+    await saveGoal(goalOn(`habit:${water.id}`, { rule: 'days-at-least', target: 500, share: 100 }, { title: 'Drink' }))
+    const { container } = render(<Dashboard />)
+
+    const panel = await screen.findByRole('region', { name: 'Water' })
+    expect(panel).toHaveTextContent('Goal “Drink”: at least 500 ml. In range on 2 of 3 days with data.')
+    expect(panel).not.toHaveTextContent(/Out of range|Outside the goal dates/)
+    await userEvent.click(within(panel).getByText(/^Show data \(/))
+    const rows = within(panel).getAllByRole('row').map((row) => row.textContent)
+    expect(rows).toEqual(expect.arrayContaining(['3 Nov 2026900 ml1', '4 Nov 2026499 ml1', '5 Nov 2026500 ml1', '6 Nov 2026No data0']))
+    const fills = [...container.querySelectorAll('.recharts-bar-rectangle path')].map((path) => path.getAttribute('fill'))
+    expect(fills).toEqual([LIGHT_THEME.series, LIGHT_THEME.series, LIGHT_THEME.series, LIGHT_THEME.series])
+  })
+
+  it('shows an outcome goal on both measures: its process target and its success', async () => {
+    const water = await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
+    const weight = await createHabit({ name: 'Weight', type: 'number', unit: 'kg' })
+    for (const [date, value] of [['2026-11-04', 400], ['2026-11-05', 600]] as const) {
+      await createEntry({ habitId: water.id, value, occurredStart: `${date}T16:00:00.000Z`, timezone: 'America/New_York' })
+    }
+    await createEntry({ habitId: weight.id, value: 70, occurredStart: '2026-11-05T16:00:00.000Z', timezone: 'America/New_York' })
+    await saveGoal(goalOn(`habit:${weight.id}`, { rule: 'mean-at-most', target: 69, share: null }, {
+      title: 'Lighter', kind: 'outcome', progressMeasure: `habit:${water.id}`, progressTarget: { rule: 'days-at-least', target: 500, share: 80 },
+    }))
+    render(<Dashboard />)
+    expect(await screen.findByRole('region', { name: 'Water' })).toHaveTextContent('Goal “Lighter”: at least 500 ml. In range on 1 of 2 days with data.')
+    expect(section('Weight')).toHaveTextContent('Goal “Lighter”: at most 69 kg. In range on 0 of 1 days with data.')
+  })
+
+  it('shows no goal without a goal, or with Goals switched off', async () => {
+    drawCharts()
+    const water = await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
+    await createEntry({ habitId: water.id, value: 100, occurredStart: '2026-11-05T16:00:00.000Z', timezone: 'America/New_York' })
+    await saveGoal(goalOn(`habit:${water.id}`, { rule: 'days-at-least', target: 500, share: 100 }))
+    setFeatures({ goals: false })
+    const { container } = render(<Dashboard />)
+    const panel = await screen.findByRole('region', { name: 'Water' })
+    expect(panel).not.toHaveTextContent(/Goal “|In range/)
+    expect([...container.querySelectorAll('.recharts-bar-rectangle path')].map((path) => path.getAttribute('fill'))).toEqual([LIGHT_THEME.series])
+  })
+
+  it('shows goals on bedtime and yes/no habits too, points in the series colour', async () => {
+    drawCharts()
+    await logWeek()
+    const gym = await createHabit({ name: 'Gym', type: 'checkbox' })
+    for (const [date, value] of [['2026-11-04', true], ['2026-11-05', false]] as const) {
+      await createEntry({ habitId: gym.id, value, occurredStart: `${date}T16:00:00.000Z`, timezone: 'America/New_York' })
+    }
+    await saveGoal(goalOn('sleep:bedtime', { rule: 'days-at-most', target: 23, share: 100 }, { title: 'Early' }))
+    await saveGoal(goalOn(`habit:${gym.id}`, { rule: 'days-at-least', target: 1, share: 100 }, { title: 'Train' }))
+    const { container } = render(<Dashboard />)
+    // Nights 4–6 Nov at 23:00 (in range), 7 Nov at 23:30 (out); 3 Nov is before the goal.
+    const bedtime = await screen.findByRole('region', { name: 'Bedtime' })
+    expect(bedtime).toHaveTextContent('Goal “Early”: at most 23:00. In range on 3 of 4 nights with data.')
+    const dots = [...container.querySelectorAll('circle.recharts-dot, .recharts-line-dots circle')].map((dot) => dot.getAttribute('fill'))
+    expect(dots.length).toBeGreaterThan(0)
+    expect(dots.every((fill) => fill === LIGHT_THEME.series)).toBe(true)
+    expect(section('Gym')).toHaveTextContent('Goal “Train”: done. In range on 1 of 2 days with data.')
+  })
+
+  it('a goal on one YNAB category gets its own chart; a renamed category shows none', async () => {
+    const options = { budgetId: 'b1', currency: 'EUR', zone: 'Europe/Paris', importedAt: '2026-11-10T08:00:00.000Z', newId: () => crypto.randomUUID() }
+    const tx = (id: string, date: string, amount: number, categoryName: string) => transactionSample({
+      id, date, amount, memo: null, cleared: null, approved: true, flagColor: null, accountName: 'A', payeeName: null,
+      categoryName, transferAccountId: null, deleted: false, subtransactions: [],
+    }, options)
+    await db.externalSamples.bulkAdd([tx('a', '2026-11-08', -50000, 'Rent'), tx('b', '2026-11-08', -12500, 'Restaurants'), tx('c', '2026-11-09', -3000, 'Restaurants')])
+    await saveGoal(goalOn('ynab:category:Restaurants', { rule: 'days-at-most', target: 10, share: 80 }, { title: 'Eat out less' }))
+    await saveGoal(goalOn('ynab:category:Renamed', { rule: 'days-at-most', target: 10, share: 80 }, { title: 'Gone' }))
+    render(<Dashboard />)
+    const panel = await screen.findByRole('region', { name: 'Spending (YNAB)' })
+    expect(within(panel).getByRole('heading', { name: 'Spending: Restaurants' })).toBeInTheDocument()
+    // 12.50 (out), 3.00 and 0 on 10 Nov (in).
+    expect(panel).toHaveTextContent('Goal “Eat out less”: at most 10.00 EUR. In range on 2 of 3 days with data.')
+    expect(panel).not.toHaveTextContent('Gone')
   })
 
   it('groups the data table by week and lets the range change', async () => {

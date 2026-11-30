@@ -13,7 +13,7 @@ function goal(id: string, start: string, end: string, extra: Partial<Goal> = {})
   return {
     id, title: `Goal ${id}`, kind: 'process', progressMeasure: 'habit:water',
     success: { measure: 'habit:water', rule: 'mean-at-least', target: 2000, share: null },
-    ambition: 7, realism: 5,
+    ambitiousRealistic: true,
     startUtc: `${start}T11:00:00.000Z`, endUtc: `${end}T11:00:00.000Z`, timezone: 'Europe/Paris',
     createdAt: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-01T10:00:00.000Z',
     ...extra,
@@ -89,7 +89,7 @@ describe('buildChatContext', () => {
     expect(line).toContain('"Drink 2 litres a day" (process goal, 01/11/2026 to 30/11/2026; in progress, day 10 of 30).')
     expect(line).toContain('So far: 2,000 ml, on track (2 days with data).')
     expect(line).toContain('on 50 % of days (2 days with data).')
-    expect(line).toContain('Own ratings: ambition 7/10, realism 5/10.')
+    expect(line).toContain('The person judges this goal ambitious yet realistic: yes.')
     expect(context.sections[3].lines).toEqual([
       'Period: 12/10/2026 to 10/11/2026 (30 days).',
       'Sleep duration: on average 7 h 00 min per night (6 nights); no comparison with the previous period (too few days).',
@@ -109,6 +109,17 @@ describe('buildChatContext', () => {
     // Without older data, no extra line.
     const [plain] = buildChatContext({ profile: EMPTY_PROFILE, goals: [goal('a', '2026-11-01', '2026-11-30')], measures: [water], today: TODAY }).sections[2].lines
     expect(plain).not.toContain('All your data')
+  })
+
+  it('an outcome goal also gives the progress measure’s own target and progress (hand-calculated)', () => {
+    // Process: water during the goal 2500 and 1500 → 1 of 2 days ≥ 2000 = 50 %, under the 80 % asked → not on track.
+    const outcome = goal('a', '2026-11-01', '2026-11-30', {
+      kind: 'outcome', success: { measure: 'sleep:duration', rule: 'mean-at-least', target: 7, share: null },
+      progressTarget: { rule: 'days-at-least', target: 2000, share: 80 },
+    })
+    const [line] = buildChatContext({ profile: EMPTY_PROFILE, goals: [outcome], measures: [water, sleep], today: TODAY }).sections[2].lines
+    expect(line).toContain('Progress target: Water: at least 2,000 ml on 80 % of days.')
+    expect(line).toContain('So far: 50 % of days, not on track yet (2 days with data).')
   })
 
   it('says when there is nothing, uses default style and shortens long texts to the budget', () => {

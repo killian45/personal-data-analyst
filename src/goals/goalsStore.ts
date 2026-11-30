@@ -23,17 +23,25 @@ export async function loadGoals(): Promise<Goal[]> {
   return (value === null ? null : parseGoals(value)) ?? []
 }
 
+/** The stored goals to change; refuses (instead of overwriting them) if they cannot be read. */
+async function goalsToChange(): Promise<Goal[]> {
+  const value = await getSettingValue(GOALS_LIST_KEY)
+  const goals = value === null ? [] : parseGoals(value)
+  if (goals === null) throw new Error(messages().goalText.listUnreadable)
+  return goals
+}
+
 /** Adds or replaces one goal (checked first), keeping the others. */
 export async function saveGoal(goal: Goal): Promise<Goal[]> {
   validateGoal(goal)
-  const goals = await loadGoals()
+  const goals = await goalsToChange()
   const next = goals.some((item) => item.id === goal.id) ? goals.map((item) => (item.id === goal.id ? goal : item)) : [...goals, goal]
   await putSetting(GOALS_LIST_KEY, JSON.stringify(next))
   return next
 }
 
 export async function deleteGoal(id: string): Promise<Goal[]> {
-  const next = (await loadGoals()).filter((goal) => goal.id !== id)
+  const next = (await goalsToChange()).filter((goal) => goal.id !== id)
   await putSetting(GOALS_LIST_KEY, JSON.stringify(next))
   return next
 }

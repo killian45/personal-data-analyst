@@ -582,16 +582,16 @@ describe('backup restore', () => {
     })
 
     it('restores a removed (soft-deleted) setting as removed', async () => {
-      const { saveSleepTargets, loadSleepTargets } = await import('../../settings/sleepTargets')
-      await saveSleepTargets({ sleepDuration: '7:30', bedtime: '', wakeTime: '' })
-      await saveSleepTargets({ sleepDuration: '', bedtime: '', wakeTime: '' })
+      const { getSettingValue, putSetting, removeSetting } = await import('../../database/settings')
+      await putSetting('target.sleepDuration', '7:30')
+      await removeSetting('target.sleepDuration')
 
       const text = serializeBackup(await createBackup())
       await clearAll()
       await applyRestore(await previewRestore(text))
 
       expect(await db.settings.get('target.sleepDuration')).toMatchObject({ value: '7:30', deletedAt: expect.any(String) })
-      expect((await loadSleepTargets()).sleepDurationMinutes).toBeNull()
+      expect(await getSettingValue('target.sleepDuration')).toBeNull()
     })
 
     it('gives settings from a version 7 backup the version 8 fields', async () => {

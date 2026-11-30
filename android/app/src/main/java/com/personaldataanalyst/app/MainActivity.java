@@ -10,6 +10,8 @@ public class MainActivity extends BridgeActivity {
         // This app's own plugins must be registered before the bridge starts.
         registerPlugin(UsageStatsPlugin.class);
         registerPlugin(ContactsReaderPlugin.class);
+        registerPlugin(SpeechInputPlugin.class);
+        registerPlugin(SpeechOutputPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

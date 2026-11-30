@@ -2,15 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { validateSettingRecord } from '../backup/restore/validateRecords'
 import { db } from '../database/db'
+import { putSetting } from '../database/settings'
 
-import { baselineShare, cleanProfile, EMPTY_PROFILE, GoalFieldError, goalProgress, parseGoals, parseProfile, rulesFor, validateGoal } from './goals'
+import { baselineShare, cleanProfile, EMPTY_PROFILE, GoalFieldError, goalProgress, goalTargets, parseGoals, parseProfile, rulesFor, validateGoal } from './goals'
 import type { Goal } from './goals'
 import { deleteGoal, loadGoals, loadProfile, saveGoal, saveProfile } from './goalsStore'
 
 const goal = (changes: Partial<Goal> = {}): Goal => ({
   id: 'g1', title: 'Sleep 7 h 30 on average', kind: 'outcome', progressMeasure: 'sleep:duration',
   success: { measure: 'sleep:duration', rule: 'mean-at-least', target: 7.5, share: null },
-  ambition: 6, realism: 7, startUtc: '2026-11-01T07:00:00.000Z', endUtc: '2026-11-10T21:00:00.000Z', timezone: 'Europe/Paris',
+  intention: 'Feel rested', ambitiousRealistic: true, startUtc: '2026-11-01T07:00:00.000Z', endUtc: '2026-11-10T21:00:00.000Z', timezone: 'Europe/Paris',
   createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z', ...changes,
 })
 const period = { start: '2026-11-01', end: '2026-11-10' }
@@ -24,11 +25,50 @@ describe('validateGoal (every field required)', () => {
 
   it('names the missing or wrong field', () => {
     expect(() => validateGoal(goal({ title: '  ' }))).toThrow('Describe the goal')
-    expect(() => validateGoal(goal({ progressMeasure: '' }))).toThrow('measure for progress')
+    expect(() => validateGoal(goal({ progressMeasure: '' }))).toThrow('Choose the progress measure')
     expect(() => validateGoal(goal({ success: { measure: 'sleep:duration', rule: 'days-at-least', target: 7, share: null } }))).toThrow('share of days')
-    expect(() => validateGoal(goal({ ambition: 11 }))).toThrow('ambition from 1 to 10')
-    expect(() => validateGoal(goal({ realism: 0 }))).toThrow('realism from 1 to 10')
+    expect(() => validateGoal(goal({ intention: ' ' }))).toThrow('Write your intention')
+    expect(() => validateGoal(goal({ ambitiousRealistic: 'yes' as never }))).toThrow('ambitious yet realistic')
     expect(() => validateGoal(goal({ endUtc: '2026-11-01T07:00:00.000Z' }))).toThrow('finish must be after the start')
+  })
+
+  it('asks new goals for an intention, a yes/no answer and process or outcome', () => {
+    const complete = (changes: Partial<Goal>) => () => validateGoal(goal({ progressTarget: { rule: 'mean-at-least', target: 7, share: null }, ...changes }), { complete: true })
+    expect(complete({})).not.toThrow()
+    expect(complete({ ambitiousRealistic: false })).not.toThrow()
+    expect(complete({ intention: undefined })).toThrow('Write your intention')
+    expect(complete({ ambitiousRealistic: undefined })).toThrow('ambitious yet realistic')
+    expect(complete({ kind: 'other' })).toThrow('a process or an outcome')
+  })
+
+  it('outcome goals: the process measure has its own target (required for new ones)', () => {
+    const processTarget = { rule: 'days-at-least', target: 30, share: 80 } as const
+    expect(() => validateGoal(goal({ progressTarget: processTarget }), { complete: true })).not.toThrow()
+    expect(() => validateGoal(goal(), { complete: true })).toThrow('progress measure’s target')
+    // Outcome goals made before 2026-11-26 have none: still read.
+    expect(() => validateGoal(goal())).not.toThrow()
+    expect(() => validateGoal(goal({ progressTarget: { ...processTarget, share: null } }))).toThrow('share of days')
+    expect(() => validateGoal(goal({ progressTarget: { rule: 'nope' as never, target: 1, share: null } }))).toThrow('progress measure’s target')
+    // A process goal's success already applies to its process measure: a target
+    // left behind (older app version changing the kind) is read, then ignored.
+    const leftOver = goal({ kind: 'process', progressTarget: processTarget })
+    expect(parseGoals(JSON.stringify([leftOver]))).toEqual([leftOver])
+    expect(goalTargets(leftOver)).toHaveLength(1)
+  })
+
+  it('goalTargets: the success target, then the process target with its measure', () => {
+    const outcome = goal({ progressMeasure: 'habit:reading', progressTarget: { rule: 'total-at-least', target: 200, share: null } })
+    expect(goalTargets(outcome)).toEqual([
+      { role: 'success', success: outcome.success },
+      { role: 'progress', success: { measure: 'habit:reading', rule: 'total-at-least', target: 200, share: null } },
+    ])
+    expect(goalTargets(goal())).toHaveLength(1)
+  })
+
+  it('still reads goals made before 2026-11-25, with their ratings kept', () => {
+    const { intention: _intention, ambitiousRealistic: _answer, ...rest } = goal({ kind: 'other', ambition: 6, realism: 7 })
+    expect(parseGoals(JSON.stringify([rest]))).toEqual([rest])
+    expect(parseGoals(JSON.stringify([{ ...rest, ambition: 11 }]))).toBeNull()
   })
 
   it('tags the target and date errors so the form never depends on their wording', () => {
@@ -41,6 +81,7 @@ describe('validateGoal (every field required)', () => {
       return 'no error'
     }
     expect(fieldOf({ success: { measure: 'sleep:duration', rule: 'mean-at-least', target: Number.NaN, share: null } })).toBe('target')
+    expect(fieldOf({ progressTarget: { rule: 'mean-at-least', target: Number.NaN, share: null } })).toBe('progressTarget')
     expect(fieldOf({ startUtc: '' })).toBe('dates')
     expect(fieldOf({ title: '' })).toBe('untagged')
   })
@@ -137,7 +178,15 @@ describe('storage', () => {
     expect((await loadGoals()).map((g) => g.title)).toEqual(['Edited', 'Second'])
     await deleteGoal('g1')
     expect((await loadGoals()).map((g) => g.id)).toEqual(['g2'])
-    await expect(saveGoal(goal({ id: 'g3', ambition: 0 }))).rejects.toThrow('ambition')
+    await expect(saveGoal(goal({ id: 'g3', title: ' ' }))).rejects.toThrow('Describe the goal')
     expect(await db.settings.get('goals.list')).toMatchObject({ syncStatus: 'pending' })
+  })
+
+  it('never overwrites a goal list it cannot read (e.g. from a newer version)', async () => {
+    await putSetting('goals.list', '[{"id":"from-the-future"}]')
+    expect(await loadGoals()).toEqual([])
+    await expect(saveGoal(goal())).rejects.toThrow('could not be read')
+    await expect(deleteGoal('g1')).rejects.toThrow('could not be read')
+    expect((await db.settings.get('goals.list'))?.value).toBe('[{"id":"from-the-future"}]')
   })
 })

@@ -16,8 +16,25 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Public release signing (sharing plan S7). The key stays outside the
+    // project; its path and password come from the environment, set only
+    // by scripts/android/release.sh (which asks for the password). Without
+    // them a release build is left unsigned and cannot be installed.
+    def releaseKey = System.getenv('PDA_RELEASE_KEY_FILE')
+    signingConfigs {
+        if (releaseKey) {
+            release {
+                storeFile file(releaseKey)
+                storeType 'pkcs12'
+                storePassword System.getenv('PDA_RELEASE_KEY_PASSWORD')
+                keyAlias 'pda-release'
+                keyPassword System.getenv('PDA_RELEASE_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKey) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

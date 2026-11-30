@@ -64,10 +64,12 @@ export function cleanProfile(profile: GoalsProfile): GoalsProfile {
 }
 
 // ---------------------------------------------------------------------------
-// Goals; every field required
+// Goals
 
 export type GoalKind = 'process' | 'outcome' | 'other'
+/** 'other' is only found on older goals. */
 export const GOAL_KINDS: GoalKind[] = ['process', 'outcome', 'other']
+export const OFFERED_GOAL_KINDS = ['process', 'outcome'] as const
 
 /**
  * Success rules (documented convention):
@@ -81,15 +83,31 @@ export const GOAL_KINDS: GoalKind[] = ['process', 'outcome', 'other']
 export type SuccessRule = 'mean-at-least' | 'mean-at-most' | 'total-at-least' | 'total-at-most' | 'days-at-least' | 'days-at-most'
 export const SUCCESS_RULES: SuccessRule[] = ['mean-at-least', 'mean-at-most', 'total-at-least', 'total-at-most', 'days-at-least', 'days-at-most']
 
+/** What success means on one measure, without the measure. */
+export interface GoalTarget { rule: SuccessRule; target: number; share: number | null }
+
 export interface Goal {
   id: string
+  /** Why (asked since 2026-11-25; absent on older goals). */
+  intention?: string
   title: string
+  /** The user's own yes/no answer (asked since 2026-11-25; absent on older goals). */
+  ambitiousRealistic?: boolean
   kind: GoalKind
   /** Measure id (src/analysis/measures.ts) shown to follow progress. */
   progressMeasure: string
-  success: { measure: string; rule: SuccessRule; target: number; share: number | null }
-  ambition: number
-  realism: number
+  success: GoalTarget & { measure: string }
+  /**
+   * Outcome goals (since 2026-11-26): the process measure's own target.
+   * Absent on older goals and on process goals, whose success already
+   * applies to the process measure. Ignored on any goal that is not an
+   * outcome goal (an older app version may leave one behind when it
+   * changes the kind: refusing it would make the whole list unreadable).
+   */
+  progressTarget?: GoalTarget
+  /** Ratings 1–10 of goals made before 2026-11-25: no longer asked or shown, kept as recorded. */
+  ambition?: number
+  realism?: number
   /** UTC instants; timezone = where the goal was set (for its local dates). */
   startUtc: string
   endUtc: string
@@ -106,36 +124,72 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
  * so the messages can be translated.
  */
 export class GoalFieldError extends Error {
-  readonly field: 'target' | 'dates'
+  readonly field: 'target' | 'progressTarget' | 'dates'
 
-  constructor(field: 'target' | 'dates', message: string) {
+  constructor(field: 'target' | 'progressTarget' | 'dates', message: string) {
     super(message)
     this.name = 'GoalFieldError'
     this.field = field
   }
 }
 
-/** Throws (with a reason) if a goal breaks the rules. */
-export function validateGoal(goal: Goal): void {
+/**
+ * Throws (with a reason) if a goal breaks the rules, in the order of the
+ * form. Stored goals may be older ones (no intention or yes/no answer,
+ * kind "other"); `complete` also requires what the form asks today.
+ */
+export function validateGoal(goal: Goal, { complete = false } = {}): void {
   if (typeof goal.id !== 'string' || goal.id === '') throw new Error('missing id')
-  if (typeof goal.title !== 'string' || goal.title.trim() === '' || goal.title.length > 500) throw new Error(messages().goalText.describe)
-  if (!GOAL_KINDS.includes(goal.kind)) throw new Error(messages().goalText.chooseKind)
-  if (typeof goal.progressMeasure !== 'string' || goal.progressMeasure === '') throw new Error(messages().goalText.chooseProgress)
-  const success = goal.success
-  if (!success || typeof success.measure !== 'string' || success.measure === '') throw new Error(messages().goalText.chooseSuccess)
-  if (!SUCCESS_RULES.includes(success.rule)) throw new Error(messages().goalText.chooseRule)
-  if (typeof success.target !== 'number' || !Number.isFinite(success.target)) throw new GoalFieldError('target', messages().goalText.enterTarget)
-  const needsShare = success.rule.startsWith('days-')
-  if (needsShare ? !(typeof success.share === 'number' && success.share > 0 && success.share <= 100) : success.share !== null) {
-    throw new Error(messages().goalText.enterShare)
+  const { intention } = goal
+  if (intention === undefined ? complete : typeof intention !== 'string' || intention.trim() === '' || intention.length > 500) {
+    throw new Error(messages().goalText.enterIntention)
   }
-  for (const [label, value] of [['ambition', goal.ambition], ['realism', goal.realism]] as const) {
-    if (!Number.isInteger(value) || value < 1 || value > 10) throw new Error(label === 'ambition' ? messages().goalText.rateAmbition : messages().goalText.rateRealism)
+  if (typeof goal.title !== 'string' || goal.title.trim() === '' || goal.title.length > 500) throw new Error(messages().goalText.describe)
+  if (goal.ambitiousRealistic === undefined ? complete : typeof goal.ambitiousRealistic !== 'boolean') {
+    throw new Error(messages().goalText.chooseAmbitiousRealistic)
+  }
+  for (const rating of [goal.ambition, goal.realism]) {
+    if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 10)) throw new Error('invalid rating')
   }
   if (!ISO.test(goal.startUtc) || !ISO.test(goal.endUtc)) throw new GoalFieldError('dates', messages().goalText.enterDates)
   if (goal.endUtc <= goal.startUtc) throw new Error(messages().goalText.finishAfterStart)
+  if (!GOAL_KINDS.includes(goal.kind) || (complete && goal.kind === 'other')) throw new Error(messages().goalText.chooseKind)
+  if (typeof goal.progressMeasure !== 'string' || goal.progressMeasure === '') throw new Error(messages().goalText.chooseProgress)
+  if (goal.progressTarget === undefined) {
+    if (complete && goal.kind === 'outcome') throw new Error(messages().goalText.chooseProgressRule)
+  } else {
+    validateTarget(goal.progressTarget, 'progressTarget')
+  }
+  const success = goal.success
+  if (!success || typeof success.measure !== 'string' || success.measure === '') throw new Error(messages().goalText.chooseSuccess)
+  validateTarget(success, 'target')
   if (typeof goal.timezone !== 'string' || goal.timezone === '') throw new Error('missing timezone')
   if (!ISO.test(goal.createdAt) || !ISO.test(goal.updatedAt)) throw new Error('invalid times')
+}
+
+function validateTarget(target: GoalTarget, field: 'target' | 'progressTarget'): void {
+  const t = messages().goalText
+  if (typeof target !== 'object' || target === null || !SUCCESS_RULES.includes(target.rule)) {
+    throw new Error(field === 'target' ? t.chooseRule : t.chooseProgressRule)
+  }
+  if (typeof target.target !== 'number' || !Number.isFinite(target.target)) {
+    throw new GoalFieldError(field, field === 'target' ? t.enterTarget : t.enterProgressTarget)
+  }
+  const needsShare = target.rule.startsWith('days-')
+  if (needsShare ? !(typeof target.share === 'number' && target.share > 0 && target.share <= 100) : target.share !== null) {
+    throw new Error(t.enterShare)
+  }
+}
+
+/**
+ * Every target of a goal with its measure: the success target, then (outcome
+ * goals) the process measure's own target. Each one can be passed wherever
+ * a goal's `success` is read (progress, data figure, Dashboard).
+ */
+export function goalTargets(goal: Pick<Goal, 'kind' | 'success' | 'progressMeasure' | 'progressTarget'>): { role: 'success' | 'progress'; success: Goal['success'] }[] {
+  const targets: { role: 'success' | 'progress'; success: Goal['success'] }[] = [{ role: 'success', success: goal.success }]
+  if (goal.kind === 'outcome' && goal.progressTarget) targets.push({ role: 'progress', success: { ...goal.progressTarget, measure: goal.progressMeasure } })
+  return targets
 }
 
 export function parseGoals(text: string): Goal[] | null {

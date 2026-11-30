@@ -24,8 +24,16 @@ describe('feature switches (sharing plan S4)', () => {
     expect(getFeatures()).toEqual(ALL_FEATURES_ON)
   })
 
-  it('new people start with the CRM on and the personal features off', () => {
-    expect(NEW_PERSON_FEATURES).toEqual({ crm: true, goals: false, location: false, screenTime: false, ynab: false })
+  it('new people start with the CRM and voice logging on and the personal features off', () => {
+    expect(NEW_PERSON_FEATURES).toEqual({
+      crm: true,
+      goals: false,
+      location: false,
+      screenTime: false,
+      ynab: false,
+      voice: true,
+      appOpens: true,
+    })
   })
 
   it('saves on this device and is read back after a restart', () => {

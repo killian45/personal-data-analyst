@@ -935,11 +935,64 @@ docs/HEALTH_DATA_PLAN.md and docs/YNAB_PLAN.md)
   YNAB edits and deletions followed; spending per day on the Dashboard.
 
 - Goals (user decision 2026-11-12, docs/GOALS_PLAN.md): an optional AI
-  profile, goals with a measure for progress and for success (rule +
-  target), self-rated ambition and realism, start and finish; progress
+  profile, goals (changed 2026-11-25: preparation reminder, intention,
+  specific goal, ambitious yet realistic yes/no, time period, process or
+  outcome, progress measure and — for outcomes — outcome measure with a
+  rule and target, the progress measure then having a target of its own
+  (2026-11-26); YNAB spending categories can be measures); the
+  Dashboard shows each goal as a line and a summary of the days in range,
+  without colouring the points (2026-11-26); goals replace the sleep targets of the settings; progress
   and a figure from the user's own data; a chat with the local AI on the
   computer that sees summaries only, with conversations kept on the
   computer.
+
+Voice logging on Android (user decision 2026-11-29; steps and
+conventions in docs/VOICE_LOGGING_PLAN.md, each step approved separately)
+
+- A microphone button in the Android app: one recording can log several
+  habits ("2 coffees, meditated, mood good, read 30 minutes"), with an
+  optional day and time ("yesterday at 8 pm", "half past 8",
+  "30 minutes ago"). English and French.
+- Sleep by voice: "went to bed at 11 pm, woke up at 7" (or a bedtime or
+  wake time alone, to complete on the check screen) becomes a manual
+  sleep session with the "Log sleep" form's checks; a warning (not a
+  block) when a saved night overlaps.
+- Hands-free (on by default, per device): "that's all" ends the
+  recording; the check screen is read aloud with a voice installed on
+  the phone and answered by voice (save, again, repeat, cancel). A "Log
+  by voice" shortcut (long-press on the app icon) opens the app and
+  starts recording.
+- Speech recognition on the phone only; no online fallback; the
+  recording is not stored. No AI reads the transcript: simple rules on
+  the device.
+- A check screen shows every proposed entry and everything not
+  understood; nothing is saved until the user confirms. Saved entries
+  are ordinary manual entries (no database change).
+- Stopwatch habits: durations only (a past session); start/stop by voice
+  is not included.
+- On by default for everyone; the microphone permission is asked only
+  when the button is first used.
+- Recording continues through pauses until the user taps "Done speaking"
+  (switched off after 5 minutes at most).
+- Improvements (2026-11-29): speech language can differ from the app
+  language (chosen on the voice panel, per device); other names per habit
+  (synchronised); tolerance for near-misses of the recogniser; "because …"
+  / "parce que …" saved as the entry's comment; habit names given to the
+  recogniser as hints; start–end times for stopwatch sessions; several
+  labels at once.
+
+App usage log (user decision 2026-11-29)
+
+- Each time the app is opened or reloaded (Android app and browser), or
+  comes back to the screen after at least 5 minutes away, an entry "1" is
+  added to an automatic number habit "App opened" (daily total = openings
+  per day), with the kind of device as comment and source "app".
+- The habit is created once and shared by all synchronised devices
+  (found through a synchronised setting; openings are written after a
+  successful sync, never twice). Archiving or deleting the habit stops
+  the log.
+- On by default for everyone; can be turned off in Settings & Data →
+  Features.
 
 Sharing the app with other people (user decision 2026-11-16, approved
 to start 2026-11-21; steps and audit in docs/SHARING_PLAN.md, each step

@@ -2,8 +2,8 @@ import { useId, useState } from 'react'
 
 import type { Measure } from '../../analysis/measures'
 import { parseTarget, RULE_LABELS, targetHint, targetText } from '../../goals/goalFormat'
-import { GOAL_KINDS, GoalFieldError, rulesFor, validateGoal } from '../../goals/goals'
-import type { Goal, GoalKind, SuccessRule } from '../../goals/goals'
+import { GoalFieldError, OFFERED_GOAL_KINDS, rulesFor, validateGoal } from '../../goals/goals'
+import type { Goal, GoalKind, GoalTarget, SuccessRule } from '../../goals/goals'
 import { fieldsFromInstant, interactionTimeFromFields } from '../../crm/contactForm'
 import { getDeviceTimezone } from '../../time/time'
 import { messages } from '../../i18n'
@@ -43,61 +43,110 @@ function MeasureSelect({ id, value, onChange, measures, text }: { id: string; va
   )
 }
 
-function RatingSelect({ id, value, onChange, text, hint }: { id: string; value: string; onChange: (value: string) => void; text: string; hint: string }) {
+interface TargetState { rule: SuccessRule | ''; target: string; share: string }
+
+const EMPTY_TARGET: TargetState = { rule: '', target: '', share: '' }
+
+function targetState(measure: Measure | undefined, target: GoalTarget | undefined): TargetState {
+  if (!measure || !target) return EMPTY_TARGET
+  return { rule: target.rule, target: targetText(measure, target.target), share: target.share === null ? '' : String(target.share) }
+}
+
+/** The typed target as stored (NaN when not understood: validateGoal then explains). */
+function builtTarget(measure: Measure | undefined, state: TargetState): GoalTarget {
+  const parsed = measure ? parseTarget(measure, state.target) : null
+  return { rule: state.rule as SuccessRule, target: parsed ?? Number.NaN, share: state.rule.startsWith('days-') ? Number(state.share) : null }
+}
+
+/** How a target is reached on one measure: rule, value and share of days. */
+function TargetFields({ id, measure, name, title, state, onChange }: { id: string; measure: Measure; name: string; title: string; state: TargetState; onChange: (state: TargetState) => void }) {
+  const f = messages().goals.form
   return (
-    <div>
-      <label htmlFor={id} className={label}>{text}</label>
-      <p className="mb-1 text-xs text-slate-500">{hint}</p>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={input}>
-        <option value="">{messages().goals.form.choose}</option>
-        {Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={String(index + 1)}>{index + 1}</option>)}
-      </select>
-    </div>
+    <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <legend className="sr-only">{name}</legend>
+      <div>
+        <label htmlFor={`${id}-rule`} className={label}>{title}</label>
+        <select id={`${id}-rule`} value={state.rule} onChange={(event) => onChange({ ...state, rule: event.target.value as SuccessRule })} className={input}>
+          <option value="">{f.choose}</option>
+          {rulesFor(measure.kind).map((item) => <option key={item} value={item}>{measure.kind === 'binary' ? f.doneShare : RULE_LABELS[item]}</option>)}
+        </select>
+      </div>
+      {measure.kind !== 'binary' && (
+        <div>
+          <label htmlFor={`${id}-target`} className={label}>{f.target}</label>
+          <input id={`${id}-target`} type="text" inputMode="decimal" placeholder={targetHint(measure)} value={state.target} onChange={(event) => onChange({ ...state, target: event.target.value })} className={input} />
+        </div>
+      )}
+      {state.rule.startsWith('days-') && (
+        <div>
+          <label htmlFor={`${id}-share`} className={label}>{f.share}</label>
+          <input id={`${id}-share`} type="number" min={1} max={100} value={state.share} onChange={(event) => onChange({ ...state, share: event.target.value })} className={input} />
+        </div>
+      )}
+    </fieldset>
   )
 }
 
-/** "Add a goal" / edit a goal: every field required (docs/GOALS_PLAN.md). */
+/**
+ * "Add a goal" / edit a goal: every field required (docs/GOALS_PLAN.md).
+ *
+ * The success rule and target apply to the process measure of a process
+ * goal, and to the outcome measure of an outcome goal; an outcome goal
+ * also has a target of its own on the process measure.
+ */
 export function GoalForm({ measures, goal, onSave, onCancel }: GoalFormProps) {
   const t = messages()
   const f = t.goals.form
   const id = useId()
   const zone = goal?.timezone ?? getDeviceTimezone()
   const successMeasureOf = (measureId: string) => measures.find((measure) => measure.id === measureId)
+  const [intention, setIntention] = useState(goal?.intention ?? '')
   const [title, setTitle] = useState(goal?.title ?? '')
-  const [kind, setKind] = useState<GoalKind | ''>(goal?.kind ?? '')
-  const [progressMeasure, setProgressMeasure] = useState(goal?.progressMeasure ?? '')
-  const [successMeasure, setSuccessMeasure] = useState(goal?.success.measure ?? '')
-  const [rule, setRule] = useState<SuccessRule | ''>(goal?.success.rule ?? '')
-  const initialMeasure = goal ? successMeasureOf(goal.success.measure) : undefined
-  const [target, setTarget] = useState(goal && initialMeasure ? targetText(initialMeasure, goal.success.target) : '')
-  const [share, setShare] = useState(goal?.success.share === null || goal === null ? '' : String(goal.success.share))
-  const [ambition, setAmbition] = useState(goal ? String(goal.ambition) : '')
-  const [realism, setRealism] = useState(goal ? String(goal.realism) : '')
+  const [ambitiousRealistic, setAmbitiousRealistic] = useState<boolean | undefined>(goal?.ambitiousRealistic)
+  // Older goals may be "other": the kind is then chosen again.
+  const [kind, setKind] = useState<GoalKind | ''>(goal && goal.kind !== 'other' ? goal.kind : '')
+  const [processMeasure, setProcessMeasure] = useState(goal ? (goal.kind === 'process' ? goal.success.measure : goal.progressMeasure) : '')
+  const [outcomeMeasure, setOutcomeMeasure] = useState(goal && goal.kind !== 'process' ? goal.success.measure : '')
+  const [success, setSuccess] = useState<TargetState>(() => targetState(goal ? successMeasureOf(goal.success.measure) : undefined, goal?.success))
+  const [processTarget, setProcessTarget] = useState<TargetState>(() => targetState(goal ? successMeasureOf(goal.progressMeasure) : undefined, goal?.progressTarget))
   const [start, setStart] = useState(() => fieldsFromInstant(goal?.startUtc ?? new Date().toISOString(), zone))
   const [end, setEnd] = useState(() => (goal ? fieldsFromInstant(goal.endUtc, zone) : { date: '', time: '' }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
+  const successMeasure = kind === 'process' ? processMeasure : outcomeMeasure
   const measure = successMeasureOf(successMeasure)
-  const rules = measure ? rulesFor(measure.kind) : []
-  const needsShare = rule !== '' && rule.startsWith('days-')
+  const process = successMeasureOf(processMeasure)
+
+  /** The rule and target belong to one measure: typed again when it changes. */
+  function clearSuccess() {
+    setSuccess(EMPTY_TARGET)
+  }
+
+  function chooseKind(next: GoalKind) {
+    if ((next === 'process' ? processMeasure : outcomeMeasure) !== successMeasure) clearSuccess()
+    setKind(next)
+  }
 
   async function save() {
     setError('')
     // Messages follow the form from top to bottom (validateGoal's order);
     // the target and dates keep their precise messages.
-    const parsedTarget = measure ? parseTarget(measure, target) : null
     const startTime = interactionTimeFromFields(start.date, start.time, zone)
     const endTime = interactionTimeFromFields(end.date, end.time, zone)
     const now = nowIso()
+    // Older process goals may follow another measure: kept unless the process measure changes.
+    const keepsProgress = goal !== null && goal.kind === 'process' && kind === 'process' && processMeasure === goal.success.measure
     const built: Goal = {
+      ...goal,
       id: goal?.id ?? crypto.randomUUID(),
+      intention: intention.trim(),
       title: title.trim(),
+      ambitiousRealistic,
       kind: kind as GoalKind,
-      progressMeasure,
-      success: { measure: successMeasure, rule: rule as SuccessRule, target: parsedTarget ?? Number.NaN, share: needsShare ? Number(share) : null },
-      ambition: Number(ambition),
-      realism: Number(realism),
+      progressMeasure: keepsProgress ? goal.progressMeasure : processMeasure,
+      success: { measure: successMeasure, ...builtTarget(measure, success) },
+      progressTarget: kind === 'outcome' && processMeasure !== '' ? builtTarget(process, processTarget) : undefined,
       startUtc: startTime.ok ? startTime.occurredStart : '',
       endUtc: endTime.ok ? endTime.occurredStart : '',
       timezone: zone,
@@ -105,11 +154,12 @@ export function GoalForm({ measures, goal, onSave, onCancel }: GoalFormProps) {
       updatedAt: now,
     }
     try {
-      validateGoal(built)
+      validateGoal(built, { complete: true })
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : f.somethingMissing
       const field = caught instanceof GoalFieldError ? caught.field : null
       if (field === 'target' && measure) return setError(f.enterTarget(targetHint(measure)))
+      if (field === 'progressTarget' && process) return setError(f.enterTarget(targetHint(process)))
       if (field === 'dates') {
         if (!startTime.ok) return setError(f.startError(startTime.message))
         if (!endTime.ok) return setError(f.finishError(endTime.message))
@@ -131,71 +181,80 @@ export function GoalForm({ measures, goal, onSave, onCancel }: GoalFormProps) {
       <p className="text-sm text-slate-500">{f.allRequired}</p>
 
       <div>
+        <label htmlFor={`${id}-intention`} className={label}>{f.intention}</label>
+        <textarea id={`${id}-intention`} rows={2} value={intention} onChange={(event) => setIntention(event.target.value)} className={input} />
+      </div>
+
+      <div>
         <label htmlFor={`${id}-goal`} className={label}>{f.what}</label>
         <textarea id={`${id}-goal`} rows={2} value={title} onChange={(event) => setTitle(event.target.value)} className={input} />
       </div>
 
       <fieldset>
+        <legend className={label}>{f.ambitiousRealistic}</legend>
+        <div className="flex flex-wrap gap-4 text-sm">
+          {[true, false].map((answer) => (
+            <label key={String(answer)} className="flex items-center gap-2">
+              <input type="radio" name={`${id}-realistic`} checked={ambitiousRealistic === answer} onChange={() => setAmbitiousRealistic(answer)} />
+              {answer ? f.yes : f.no}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend className={label}>{f.period}</legend>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <DateTime24Field id={`${id}-start`} label={f.start} date={start.date} time={start.time} onDateChange={(date) => setStart({ ...start, date })} onTimeChange={(time) => setStart({ ...start, time })} />
+          <DateTime24Field id={`${id}-end`} label={f.finish} date={end.date} time={end.time} onDateChange={(date) => setEnd({ ...end, date })} onTimeChange={(time) => setEnd({ ...end, time })} />
+        </div>
+        <p className="mt-1 text-xs text-slate-500">{f.timesIn(zone)}</p>
+      </fieldset>
+
+      <fieldset>
         <legend className={label}>{f.kind}</legend>
         <div className="flex flex-wrap gap-4 text-sm">
-          {GOAL_KINDS.map((item) => (
+          {OFFERED_GOAL_KINDS.map((item) => (
             <label key={item} className="flex items-center gap-2">
-              <input type="radio" name={`${id}-kind`} checked={kind === item} onChange={() => setKind(item)} />
+              <input type="radio" name={`${id}-kind`} checked={kind === item} onChange={() => chooseKind(item)} />
               {f.kinds[item]}
             </label>
           ))}
         </div>
       </fieldset>
 
-      <MeasureSelect id={`${id}-progress`} value={progressMeasure} onChange={setProgressMeasure} measures={measures} text={f.progressMeasure} />
-
-      <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      {kind !== '' && (
         <MeasureSelect
-          id={`${id}-success`}
-          value={successMeasure}
+          id={`${id}-process`}
+          value={processMeasure}
           onChange={(value) => {
-            setSuccessMeasure(value)
-            setRule('')
-            setTarget('')
+            setProcessMeasure(value)
+            setProcessTarget(EMPTY_TARGET)
+            if (kind === 'process') clearSuccess()
           }}
           measures={measures}
-          text={f.successMeasure}
+          text={f.processMeasure}
         />
-        {measure && (
-          <>
-            <div>
-              <label htmlFor={`${id}-rule`} className={label}>{f.successMeans}</label>
-              <select id={`${id}-rule`} value={rule} onChange={(event) => setRule(event.target.value as SuccessRule)} className={input}>
-                <option value="">{f.choose}</option>
-                {rules.map((item) => <option key={item} value={item}>{measure.kind === 'binary' ? f.doneShare : RULE_LABELS[item]}</option>)}
-              </select>
-            </div>
-            {measure.kind !== 'binary' && (
-              <div>
-                <label htmlFor={`${id}-target`} className={label}>{f.target}</label>
-                <input id={`${id}-target`} type="text" inputMode="decimal" placeholder={targetHint(measure)} value={target} onChange={(event) => setTarget(event.target.value)} className={input} />
-              </div>
-            )}
-            {needsShare && (
-              <div>
-                <label htmlFor={`${id}-share`} className={label}>{f.share}</label>
-                <input id={`${id}-share`} type="number" min={1} max={100} value={share} onChange={(event) => setShare(event.target.value)} className={input} />
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      )}
+      {kind === 'outcome' && process && (
+        <TargetFields id={`${id}-process-target`} measure={process} name={f.processTargetGroup} title={f.processTargetMeans} state={processTarget} onChange={setProcessTarget} />
+      )}
+      {kind === 'outcome' && (
+        <MeasureSelect
+          id={`${id}-outcome`}
+          value={outcomeMeasure}
+          onChange={(value) => {
+            setOutcomeMeasure(value)
+            clearSuccess()
+          }}
+          measures={measures}
+          text={f.outcomeMeasure}
+        />
+      )}
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <RatingSelect id={`${id}-ambition`} value={ambition} onChange={setAmbition} text={f.ambition} hint={f.ambitionHint} />
-        <RatingSelect id={`${id}-realism`} value={realism} onChange={setRealism} text={f.realism} hint={f.realismHint} />
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <DateTime24Field id={`${id}-start`} label={f.start} date={start.date} time={start.time} onDateChange={(date) => setStart({ ...start, date })} onTimeChange={(time) => setStart({ ...start, time })} />
-        <DateTime24Field id={`${id}-end`} label={f.finish} date={end.date} time={end.time} onDateChange={(date) => setEnd({ ...end, date })} onTimeChange={(time) => setEnd({ ...end, time })} />
-      </div>
-      <p className="text-xs text-slate-500">{f.timesIn(zone)}</p>
+      {kind !== '' && measure && (
+        <TargetFields id={id} measure={measure} name={f.successGroup} title={f.successMeans} state={success} onChange={setSuccess} />
+      )}
 
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">

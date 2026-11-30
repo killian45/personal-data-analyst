@@ -3,6 +3,7 @@ import type { DragEvent, FormEvent } from 'react'
 
 import { Capacitor } from '@capacitor/core'
 
+import { useAppOpens } from './appOpens/useAppOpens'
 import { HabitCard } from './components/habits/HabitCard'
 import { HabitForm } from './components/habits/HabitForm'
 import { INITIAL_FORM } from './components/habits/habitTypes'
@@ -11,6 +12,9 @@ import { PageHeading } from './components/layout/PageHeading'
 import { PersonalDataLog } from './components/PersonalDataLog'
 import { SleepLogger } from './components/SleepLogger'
 import { UpdateBanner } from './components/UpdateBanner'
+import { VoiceLogPanel } from './components/VoiceLogPanel'
+import { saveVoiceLog } from './voice/saveVoiceLog'
+import { useVoiceShortcut } from './voice/useVoiceShortcut'
 import { db } from './database/db'
 import { wasJustDeleted } from './database/deleteAll'
 import { createEntries, createEntry } from './database/entries'
@@ -139,6 +143,23 @@ function App() {
       cancelled = true
     }
   }, [])
+
+  // App usage log: each opening becomes an entry of "App opened"
+  // (src/appOpens/appOpens.ts). Not while the welcome screen is shown.
+  useAppOpens({
+    ready: welcome === 'no',
+    controller: syncController,
+    syncConfigured: isSyncConfigured(),
+    onSaved: () => reloadAfterExternalChange(),
+  })
+
+  // "Log by voice" shortcut (long-press on the app icon): Data Logging,
+  // then the voice panel starts recording.
+  const [voiceStartRequest, setVoiceStartRequest] = useState(0)
+  useVoiceShortcut(features.voice && welcome === 'no', () => {
+    setPage('logging')
+    setVoiceStartRequest((count) => count + 1)
+  })
 
   // Phone app: import finished screen-time days automatically
   // (src/screenTime/autoImport.ts).
@@ -757,6 +778,18 @@ useEffect(() => {
               title={t.app.pages.logging.title}
               description={t.app.pages.logging.description}
             />
+
+            {features.voice && Capacitor.getPlatform() === 'android' && (
+              <VoiceLogPanel
+                habits={activeHabits}
+                startRequest={voiceStartRequest}
+                onSave={async (inputs, nights) => {
+                  setError('')
+                  setSuccess('')
+                  await saveVoiceLog(inputs, nights)
+                }}
+              />
+            )}
 
             <SleepLogger
               onCreateSleep={async (input) => {

@@ -22,9 +22,17 @@ native speaker).
 - Analysis: do two of your measures move together (with a delay)?
   Explained in words, with the limits of such statistics. Your own
   formulas.
+- Voice logging (Android): say "2 coffees, meditated, went to bed at
+  11 pm", check, save. Speech is turned into text on the phone, by simple
+  rules (no AI, nothing sent anywhere). Hands-free mode reads the check
+  aloud and takes "save", "again" or "cancel" by voice.
+- App usage log: each time you open the app is logged, so you can see
+  how often you really use it.
 - Optional features, off at first: Goals with a private AI running on
   your own computer (Ollama), location history (Google Timeline), screen
-  time (Android), spending (YNAB). The Personal CRM is on by default.
+  time (Android), spending (YNAB). The Personal CRM, voice logging and
+  the app usage log are on by default; every feature can be switched
+  off in Settings & Data → Features.
 - Imports: spreadsheet (copy and paste), Health Connect, Google Timeline,
   App Usage files. Exports: Excel, CSV, JSON, Markdown (always in
   English). Full backups (JSON) and restore.
@@ -34,8 +42,10 @@ native speaker).
 - **Web version:** https://personal-data-analyst.pages.dev — install it
   from your browser (Settings & Data → Install the app, in the app,
   explains how). On iPhone and iPad, add it to the Home Screen.
-- **Android app** (with Health Connect and screen time): a download will
-  be given here.
+- **Android app** (with Health Connect, screen time and voice logging):
+  download it from the
+  [Releases page](https://github.com/killian45/personal-data-analyst/releases/latest);
+  see [docs/ANDROID_INSTALL.md](docs/ANDROID_INSTALL.md).
 - **Sync:** Settings & Data → Sync → "How to set up your own server"
   (step by step, about 15 minutes). Your server, your data.
 

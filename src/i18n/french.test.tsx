@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tidySummary } from '../ai/check'
 import { LanguageSettings } from '../components/LanguageSettings'
 import { fullPeriodLabel } from '../components/dashboard/periodLabels'
-import { parseOpinion } from '../goals/opinion'
 import { cleanComment, commentTemplate } from '../logging/commentTemplate'
 import { formatInTimezone } from '../time/time'
 
@@ -71,12 +70,8 @@ describe('French catalogue (sharing plan S3)', () => {
     expect(cleanComment('Pourquoi : fatigue\nEn hausse : \nWhy:\nNext experiment: marcher')).toBe('Pourquoi : fatigue\nNext experiment: marcher')
   })
 
-  it("reads the AI's likelihood line in French and in English, whatever the app language", () => {
+  it('tidies AI summaries in French', () => {
     setLanguage('fr')
-    expect(parseOpinion('Probabilité : élevée\nVous êtes régulier.')).toEqual({ likelihood: 'high', text: 'Vous êtes régulier.' })
-    expect(parseOpinion('**Probabilité : faible**\nTrop ambitieux.').likelihood).toBe('low')
-    expect(parseOpinion('Likelihood: medium\nOk.').likelihood).toBe('medium')
-    expect(parseOpinion('Probabilité : élevéement').likelihood).toBeNull()
     expect(tidySummary('Voici votre résumé :\nVous avez bien dormi.')).toBe('Vous avez bien dormi.')
     expect(messages().ai.summary.instructions).toContain('Écris en français')
   })

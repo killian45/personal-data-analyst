@@ -6,7 +6,7 @@ import type { DashboardData } from '../../dashboard/loadDashboardData'
 import { entryDate, habitDailyObservations, habitTextValues, sleepObservations } from '../../dashboard/observations'
 import { inRange, presetRange } from '../../dashboard/periods'
 import { arrangeSections, LOCATION_SECTION_ID, moveVisibleSection, SCREEN_TIME_SECTION_ID } from '../../dashboard/sectionOrder'
-import { awayFromSeries, listPlaces, LOCATION_MEASURES, locationSeries, MODE_GROUP_LABELS, MODE_GROUPS, timeInSeries } from '../../location/dailyLocation'
+import { awayFromSeries, HOME_PLACE_KEY, listPlaces, LOCATION_MEASURES, locationSeries, MODE_GROUP_LABELS, MODE_GROUPS, timeInSeries } from '../../location/dailyLocation'
 import type { LocationMeasure } from '../../location/dailyLocation'
 import { saveAwayPlace, saveLocationMeasure, savePlaceName } from '../../settings/dashboardLocation'
 import { placeLabel } from '../../location/places'
@@ -37,7 +37,8 @@ import type { HealthKind } from '../../healthData/healthData'
 import { exerciseSummary, healthSeries } from '../../healthData/healthDaily'
 import { spendingSummary } from '../../ynab/ynabDaily'
 import { describeDisplayTimezone, resolveDisplayZone } from '../../settings/displayTimezone'
-import { clockTargetToAxisHours } from '../../settings/sleepTargets'
+import { SPENDING_CATEGORY_PREFIX } from '../../goals/goalMeasures'
+import { bandsIn, goalBands, goalMeasureIds, soleLevel } from '../../goals/goalRange'
 import { formatDuration } from '../../stopwatch/duration'
 import { describe } from '../../stats/descriptive'
 import { stopwatchSummary } from '../../stats/habitSummaries'
@@ -49,6 +50,7 @@ import { isFeatureOn } from '../../settings/features'
 import { DateDMYField } from '../DateDMYField'
 
 import { CheckboxSection, CountsSection } from './HabitSections'
+import { GoalChart } from './GoalChart'
 import { NumericSection } from './NumericSection'
 import { rangeLabel } from './periodLabels'
 import type { SectionOrder } from './SectionOrderControls'
@@ -416,6 +418,8 @@ function DashboardSections({
   const timeInBed = describe(inRange(sleep.timeInBed, range).map((o) => o.value))
   const napTotalMs = naps.reduce((sum, nap) => sum + nap.elapsedMs, 0)
 
+  // Goals switched off (sharing plan S4): no colours, the goals are kept.
+  const goalsOf = (measureId: string) => (isFeatureOn('goals') ? goalBands(data.goals, measureId) : [])
   const metricsOf = (sectionId: string) => metricsForSection(data.metricSelection, sectionId)
   const sleepEmpty = t.sleep.empty
 
@@ -475,7 +479,8 @@ function DashboardSections({
             daily={sleep.sleepDuration}
             range={range}
             aggregation={aggregation}
-            target={data.targets.sleepDurationMinutes === null ? null : data.targets.sleepDurationMinutes / 60}
+            target={soleLevel(goalsOf('sleep:duration'), range)}
+            goals={goalsOf('sleep:duration')}
             metricIds={metricsOf('sleepDuration')}
             onMetricsChange={(ids) => onMetricsChange('sleepDuration', ids)}
             chartKind="bar"
@@ -512,7 +517,8 @@ function DashboardSections({
             daily={sleep.bedtime}
             range={range}
             aggregation={aggregation}
-            target={data.targets.bedtime === null ? null : clockTargetToAxisHours(data.targets.bedtime, 'bedtime')}
+            target={soleLevel(goalsOf('sleep:bedtime'), range)}
+            goals={goalsOf('sleep:bedtime')}
             metricIds={metricsOf('bedtime')}
             onMetricsChange={(ids) => onMetricsChange('bedtime', ids)}
             chartKind="line"
@@ -532,7 +538,8 @@ function DashboardSections({
             daily={sleep.wakeTime}
             range={range}
             aggregation={aggregation}
-            target={data.targets.wakeTime === null ? null : clockTargetToAxisHours(data.targets.wakeTime, 'wakeTime')}
+            target={soleLevel(goalsOf('sleep:wakeTime'), range)}
+            goals={goalsOf('sleep:wakeTime')}
             metricIds={metricsOf('wakeTime')}
             onMetricsChange={(ids) => onMetricsChange('wakeTime', ids)}
             chartKind="line"
@@ -602,6 +609,7 @@ function DashboardSections({
           title={t.screenTime.title}
           description={t.screenTime.description}
           daily={screenTime.daily}
+          goals={goalsOf('screenTime')}
           controls={chooser}
           trace={trace}
           {...common}
@@ -624,6 +632,23 @@ function DashboardSections({
         ? chosenCategories.map((name) => ({ key: name, label: name, colorSlot: data.ynabCategories.indexOf(name) }))
         : byCategory.categories.map((name, slot) => ({ key: name, label: name, colorSlot: name === OTHER_CATEGORY ? 'other' : slot }))
       const categoryRows = aggregateMany(shownSeries, range, aggregation)
+      // The panel's own chart is coloured by category, so each spending goal
+      // (total or one category) gets a chart of its own, with its goal line.
+      const spendingGoals = goalMeasureIds(data.goals).flatMap((measureId) => {
+        const isTotal = measureId === sectionId
+        if (!isTotal && !measureId.startsWith(SPENDING_CATEGORY_PREFIX)) return []
+        const bands = bandsIn(goalsOf(measureId), range)
+        if (bands.length === 0) return []
+        const name = measureId.slice(SPENDING_CATEGORY_PREFIX.length)
+        // A category renamed in YNAB must not look like days with 0 spent.
+        if (!isTotal && !spendingByCategory(data.ynab, lastDay, Number.MAX_SAFE_INTEGER).categories.includes(name)) return []
+        return [{
+          key: measureId,
+          title: isTotal ? t.spending.title : messages().measures.spendingOn(name),
+          daily: isTotal ? spending.daily : spendingForCategories(data.ynab, lastDay, [name])[0].daily,
+          bands,
+        }]
+      })
       const categoryChooser = (
         <ItemChooser
           items={spending.byCategory.map((category) => ({ name: category.name, detail: money(category.amount) }))}
@@ -664,9 +689,16 @@ function DashboardSections({
               formatTick={(value) => formatNumber(value, { maximumFractionDigits: 0 })}
             />
           ) : undefined}
-          afterTable={categorySeries.length > 0 ? (
-            <MultiSeriesTable rows={categoryRows} series={categorySeries} aggregation={aggregation} caption={t.spending.byCategory} formatValue={money} label={t.spending.showDataByCategory} />
-          ) : undefined}
+          afterTable={
+            <>
+              {categorySeries.length > 0 && (
+                <MultiSeriesTable rows={categoryRows} series={categorySeries} aggregation={aggregation} caption={t.spending.byCategory} formatValue={money} label={t.spending.showDataByCategory} />
+              )}
+              {spendingGoals.map(({ key, title, daily, bands }) => (
+                <GoalChart key={key} title={title} daily={daily} range={range} aggregation={aggregation} bands={bands} formatValue={money} />
+              ))}
+            </>
+          }
           trace={t.spending.trace(chosenCategories.length > 0, byCategory.categories.includes(OTHER_CATEGORY), top.join(', '))}
           emptyMessage={t.spending.empty}
         />
@@ -684,6 +716,7 @@ function DashboardSections({
           description={t.exercise.description}
           subject="stopwatch"
           daily={summary.daily}
+          goals={goalsOf(sectionId)}
           range={range}
           aggregation={aggregation}
           target={null}
@@ -710,6 +743,7 @@ function DashboardSections({
           subject="number"
           unit={t.health.units[kind]}
           daily={series.daily}
+          goals={goalsOf(sectionId)}
           range={range}
           aggregation={aggregation}
           target={null}
@@ -737,6 +771,7 @@ function DashboardSections({
           description={t.formula.description}
           subject={formula.display === 'duration' ? 'stopwatch' : 'number'}
           unit={formula.display === 'number' ? formula.unit : null}
+          goals={goalsOf(sectionId)}
           daily={daily}
           range={range}
           aggregation={aggregation}
@@ -769,6 +804,10 @@ function DashboardSections({
         measure === 'away' ? (awayPlace ? awayFromSeries(location, awayPlace.key) : [])
         : measure === 'in' ? (awayPlace ? timeInSeries(location, awayPlace.key) : [])
         : location.daily[measure]
+      const locationGoals =
+        measure === 'away' ? (awayPlace?.key === HOME_PLACE_KEY ? goalsOf('location:away:home') : [])
+        : measure === 'in' ? (awayPlace ? goalsOf(`location:in:${awayPlace.key}`) : [])
+        : goalsOf(`location:${measure}`)
       const awayName = awayPlace ? placeLabel(awayPlace, data.placeNames) : t.location.aPlace
       const days = inRange(daily, range)
       const recordedInRange = [...location.byDay.entries()].filter(([date]) => date >= range.start && date <= range.end)
@@ -859,6 +898,7 @@ function DashboardSections({
           }
           subject={view.subject}
           unit={view.unit}
+          goals={locationGoals}
           daily={daily}
           range={range}
           aggregation={aggregation}
@@ -910,6 +950,7 @@ function DashboardSections({
           key={habit.id}
           title={habit.name}
           daily={daily}
+          goals={goalsOf(sectionId)}
           range={range}
           aggregation={aggregation}
           entryCount={entryCount}
@@ -937,6 +978,7 @@ function DashboardSections({
         range={range}
         aggregation={aggregation}
         target={habit.type === 'number' ? habit.target : null}
+        goals={goalsOf(sectionId)}
         metricIds={metricsOf(sectionId)}
         onMetricsChange={(ids) => onMetricsChange(sectionId, ids)}
         chartKind="bar"

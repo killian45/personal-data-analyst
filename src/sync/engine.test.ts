@@ -16,7 +16,7 @@ import type { SleepSession } from '../database/types'
 import { saveDisplayTimezone } from '../settings/displayTimezone'
 import { locationSamples } from '../location/testLocation'
 import { screenTimeSample } from '../screenTime/testScreenTime'
-import { saveSleepTargets } from '../settings/sleepTargets'
+import { putSetting, removeSetting } from '../database/settings'
 import { createKeys, encryptRecord } from './crypto'
 import { conflictId, resolveConflict, runSyncRound, type SyncRoundResult } from './engine'
 import { uploadContent } from './merge'
@@ -129,7 +129,8 @@ async function seedDeviceA() {
   await createManualSleepSession({ startUtc: '2026-11-08T22:30:00.000Z', endUtc: '2026-11-09T06:15:00.000Z' })
   await db.sleepSessions.add(importedSession('sleep-hc-1', 'hc-1'))
   await saveDisplayTimezone('Europe/Paris')
-  await saveSleepTargets({ sleepDuration: '7:30', bedtime: '23:00', wakeTime: '' })
+  await putSetting('target.sleepDuration', '7:30')
+  await putSetting('target.bedtime', '23:00')
   await startStopwatch(reading.id)
   return { water, reading, morning, removed }
 }
@@ -251,7 +252,7 @@ describe('changes between devices', () => {
 
   it('removing a sleep target reaches the other device as a removal', async () => {
     await syncedPair()
-    await saveSleepTargets({ sleepDuration: '', bedtime: '23:00', wakeTime: '' })
+    await removeSetting('target.sleepDuration')
 
     await syncOk(db)
     await syncOk(deviceB)

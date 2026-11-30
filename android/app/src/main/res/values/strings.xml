@@ -1,7 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Personal Data Analyst</string>
-    <string name="title_activity_main">Personal Data Analyst</string>
-    <string name="package_name">com.personaldataanalyst.app</string>
-    <string name="custom_url_scheme">com.personaldataanalyst.app</string>
+    <string name="app_name" translatable="false">Personal Data Analyst</string>
+    <string name="title_activity_main" translatable="false">Personal Data Analyst</string>
+    <string name="package_name" translatable="false">com.personaldataanalyst.app</string>
+    <string name="custom_url_scheme" translatable="false">com.personaldataanalyst.app</string>
+    <string name="shortcut_voice_short">Log by voice</string>
+    <string name="shortcut_voice_long">Log habits by voice</string>
 </resources>

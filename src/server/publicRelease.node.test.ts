@@ -100,6 +100,14 @@ describe('clean public copy (sharing plan S0/S6, finding A8)', () => {
     ])
   })
 
+  it('accepts only the exact phrases the owner made public', () => {
+    const dir = tempDir()
+    writeFileSync(join(dir, 'a.md'), 'see example.org/zorglub42/app\nzorglub42 elsewhere\n')
+    expect(scanForPersonalInformation(dir, ['a.md'], personalPatterns(['zorglub']), ['example.org/zorglub42/app'])).toEqual([
+      'a.md:2: owner word "zo…"',
+    ])
+  })
+
   it('the files that would be published contain no personal information', () => {
     expect(scanForPersonalInformation('.', publicFiles('.'))).toEqual([])
   })
