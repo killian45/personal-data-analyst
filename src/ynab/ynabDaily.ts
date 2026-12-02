@@ -60,7 +60,12 @@ export function spendingSummary(samples: readonly ExternalSample[], today: strin
   }
 }
 
-export const OTHER_CATEGORY = 'Other'
+/**
+ * Key of the grey group of smaller categories. Not a name YNAB can give
+ * (it starts with a NUL character), so a real category called "Other"
+ * stays its own category (fixed 2026-12-02). Shown as "Other categories".
+ */
+export const OTHER_CATEGORY = '\u0000other'
 
 export interface CategorySeries {
   /** Category names in colour order; the last one may be "Other". */

@@ -17,6 +17,7 @@ import { formulaDaily } from '../../formulas/display'
 import { AwayPlaceControls } from './AwayPlaceControls'
 import { appUsageTotals, screenTimeObservations } from '../../screenTime/dailyScreenTime'
 import type { Aggregation, RangePreset } from '../../dashboard/periods'
+import { loadDashboardView, saveDashboardView } from '../../settings/dashboardView'
 import { formatValue } from '../../dashboard/format'
 import { parseDateDMY, formatDateDMY } from '../../logging/dateTimeInput'
 import { metricsForSection, saveSectionMetrics } from '../../settings/dashboardMetrics'
@@ -85,14 +86,20 @@ export default function Dashboard({ onHabitsReordered }: DashboardProps = {}) {
   const id = useId()
   const [data, setData] = useState<DashboardData | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [preset, setPreset] = useState<RangePreset>('30d')
-  const [aggregation, setAggregation] = useState<Aggregation>('day')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  // Period and grouping: remembered on this device (default 7 days by day).
+  const [initialView] = useState(loadDashboardView)
+  const [preset, setPreset] = useState<RangePreset>(initialView.preset)
+  const [aggregation, setAggregation] = useState<Aggregation>(initialView.aggregation)
+  const [customFrom, setCustomFrom] = useState(initialView.customFrom)
+  const [customTo, setCustomTo] = useState(initialView.customTo)
   /** Days the 7/30/90-day view is moved back from today (0 or negative). */
   const [shift, setShift] = useState(0)
   const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null)
   const [saveError, setSaveError] = useState('')
+
+  useEffect(() => {
+    saveDashboardView({ preset, aggregation, customFrom, customTo })
+  }, [preset, aggregation, customFrom, customTo])
 
   useEffect(() => {
     let cancelled = false
@@ -630,7 +637,9 @@ function DashboardSections({
       const shownSeries = chosenCategories.length > 0 ? spendingForCategories(data.ynab, lastDay, chosenCategories) : byCategory.series
       const categorySeries: ChartSeries[] = chosenCategories.length > 0
         ? chosenCategories.map((name) => ({ key: name, label: name, colorSlot: data.ynabCategories.indexOf(name) }))
-        : byCategory.categories.map((name, slot) => ({ key: name, label: name, colorSlot: name === OTHER_CATEGORY ? 'other' : slot }))
+        : byCategory.categories.map((name, slot) => (name === OTHER_CATEGORY
+          ? { key: name, label: t.spending.otherCategories, colorSlot: 'other' as const }
+          : { key: name, label: name, colorSlot: slot }))
       const categoryRows = aggregateMany(shownSeries, range, aggregation)
       // The panel's own chart is coloured by category, so each spending goal
       // (total or one category) gets a chart of its own, with its goal line.

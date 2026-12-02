@@ -5,6 +5,10 @@ import { importResultText } from '../import/importReport'
 import type { SleepImportPlan } from '../import/sleepImport'
 import type { SyncController, SyncSnapshot } from '../sync/syncController'
 import { createManualSleepSession } from '../database/sleepSessions'
+import { sleepImporter } from '../import/sleepAutoImport'
+import { describeImportedDays } from '../screenTime/autoImport'
+import type { AutoImportOutcome } from '../screenTime/autoImport'
+import { formatInTimezone, getDeviceTimezone } from '../time/time'
 import { SleepImportPreview } from './SleepImportPreview'
 import { SleepLogger } from './SleepLogger'
 
@@ -14,6 +18,13 @@ interface DeviceHealthConnectImportPanelProps {
   /** Sync is configured for this build (then wait for the controller). */
   syncConfigured: boolean
   onImported: () => void
+}
+
+function outcomeText(outcome: AutoImportOutcome): string {
+  const t = messages()
+  if (outcome.kind === 'imported') return t.deviceSleep.outcomeImported(describeImportedDays(outcome.dates, 'nights'), outcome.dates.length)
+  if (outcome.kind === 'nothing-new') return t.healthData.outcomeNothingNew
+  return t.healthData.outcomeFailed(outcome.message)
 }
 
 const noSubscription = () => () => {}
@@ -39,6 +50,8 @@ export default function DeviceHealthConnectImportPanel({
     controller ? controller.subscribe : noSubscription,
     controller ? controller.getSnapshot : noSnapshot,
   )
+  const auto = useSyncExternalStore(sleepImporter.subscribe, sleepImporter.getState)
+  const when = (ms: number) => formatInTimezone(new Date(ms).toISOString(), getDeviceTimezone(), 'dd/MM/yyyy HH:mm')
   const [plan, setPlan] = useState<SleepImportPlan | null>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -87,6 +100,22 @@ export default function DeviceHealthConnectImportPanel({
       <p className="mt-1 text-sm text-slate-500">
         {t.deviceSleep.intro}
       </p>
+
+      {/* Automatic import (user request 2026-12-02): on/off and last result, this device only. */}
+      <div className="mt-4 space-y-2 text-sm">
+        <p className="text-slate-500">{t.deviceSleep.autoIntro}</p>
+        <p>
+          {t.healthData.automatic} <span className="font-medium">{auto.enabled ? t.healthData.on : t.healthData.off}</span>
+          {auto.last && t.healthData.lastRun(when(auto.last.atMs), outcomeText(auto.last))}
+        </p>
+        <button
+          type="button"
+          onClick={() => sleepImporter.setEnabled(!auto.enabled)}
+          className="rounded-lg border border-slate-300 px-4 py-2 font-medium hover:bg-slate-50"
+        >
+          {auto.enabled ? t.healthData.turnOff : t.healthData.turnOn}
+        </button>
+      </div>
 
       {waitingForSync ? (
         <p className="mt-4 text-sm text-slate-500">{i.loadingSync}</p>

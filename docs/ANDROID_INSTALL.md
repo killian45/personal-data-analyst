@@ -40,8 +40,10 @@ phone. They are asked for in the app, under Settings & Data → Import
 data, and you can withdraw them at any time in Android's settings.
 
 - **Health Connect** (sleep, steps, distance, exercise, heart rate):
-  tap **Allow access in Health Connect**; Android shows the list of data
-  types; allow the ones you want.
+  tap **Allow access in Health Connect** (for sleep: **Check Health
+  Connect for sleep**); Android shows the list of data types; allow the
+  ones you want. After that, new data is imported automatically when you
+  open the app (at most once an hour); each panel can turn this off.
 - **Screen time** (needs the Screen time feature, Settings & Data →
   Features): tap **Open Usage access settings**, choose Personal Data
   Analyst and switch usage access on.

@@ -57,6 +57,7 @@ export const en = {
     autoImport: {
       screenTime: (days: string) => `Screen time imported automatically: ${days}.`,
       health: (days: string) => `Health Connect activity and heart data imported automatically: ${days}.`,
+      sleep: (nights: string) => `Sleep from Health Connect imported automatically: ${nights}.`,
       ynab: (days: string) => `YNAB transactions imported automatically: ${days}.`,
     },
   },
@@ -607,6 +608,7 @@ export const en = {
 
     spending: {
       title: 'Spending (YNAB)',
+      otherCategories: 'Other categories',
       descriptionChosen:
         'Money spent per day in the chosen categories (income and transfers between your own accounts not included).',
       descriptionAll:
@@ -1744,6 +1746,9 @@ export const en = {
     title: 'Import sleep from Health Connect',
     intro:
       'Reads your sleep sessions (with sleep stages) from Health Connect on this phone. Only sleep is read, nothing is written to Health Connect, and you see a preview before anything is saved. Nights already in the app are skipped.',
+    autoIntro:
+      'New nights are also imported automatically when the app opens or comes back to the screen (at most once an hour). Nights changed or deleted are never touched automatically: this check lists them.',
+    outcomeImported: (nights: string, _count: number) => `${nights} added`,
     syncFirst:
       'Sync first: this phone is linked to sync, so nights already imported on your other devices must arrive before importing, to be recognised as the same nights.',
     reading: 'Reading Health Connect…',
@@ -2574,6 +2579,7 @@ export const en = {
 
   importText: {
     days: (n: number) => plural(n, { one: `${n} day`, other: `${n} days` }),
+    nights: (n: number) => plural(n, { one: `${n} night`, other: `${n} nights` }),
     daysList: (count: string, dates: string) => `${count} (${dates})`,
     daysRange: (count: string, from: string, to: string) => `${count} (${from} to ${to})`,
     unknownError: 'Unknown error',

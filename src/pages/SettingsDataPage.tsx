@@ -238,6 +238,8 @@ export function SettingsDataPage({
                 resetAutoImportAfterDeletion()
                 const { healthImporter } = await import('../healthData/healthImport')
                 healthImporter.resetAfterDeletion()
+                const { sleepImporter } = await import('../import/sleepAutoImport')
+                sleepImporter.resetAfterDeletion()
                 const { clearCapturedHistory } = await import('../screenTime/usageStatsPlugin')
                 await clearCapturedHistory()
               }

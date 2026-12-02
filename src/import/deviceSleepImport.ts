@@ -75,8 +75,12 @@ export function planDeviceSleepImport(
   return plan
 }
 
-/** Asks for permission if needed, reads Health Connect and plans. Writes nothing. */
-export async function previewDeviceSleepImport(): Promise<SleepImportPlan> {
+/**
+ * Reads Health Connect and plans. Writes nothing. Asks for permission if
+ * needed, unless askPermission is false (automatic import: never a
+ * permission screen out of the blue; without permission it fails).
+ */
+export async function previewDeviceSleepImport({ askPermission = true }: { askPermission?: boolean } = {}): Promise<SleepImportPlan> {
   const plugin = await import('./healthConnectPlugin')
 
   const status = await plugin.healthConnectStatus()
@@ -89,7 +93,7 @@ export async function previewDeviceSleepImport(): Promise<SleepImportPlan> {
   }
 
   let permission = await plugin.checkSleepPermission()
-  if (!permission.sleep) permission = await plugin.requestSleepPermission()
+  if (!permission.sleep && askPermission) permission = await plugin.requestSleepPermission()
   if (!permission.sleep) {
     throw new Error(messages().importText.deviceSleep.noPermission)
   }

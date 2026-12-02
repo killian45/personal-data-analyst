@@ -390,6 +390,10 @@ Features:
   default, movable with ↑ ↓ (place synced). On a device where Health
   Connect is allowed to read sleep, the card is not on this page; logging a
   night by hand is offered in the Health Connect sleep panel instead.
+- Health Connect sleep (Android app) is also imported automatically, with
+  the same rules as activity and screen time: only nights not in the app
+  yet, after a successful sync on a linked device, at most once an hour,
+  never asking for permission; on/off per device in the sleep panel.
 
 ---
 

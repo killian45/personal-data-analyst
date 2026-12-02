@@ -34,6 +34,7 @@ import { createManualSleepSession } from './database/sleepSessions'
 import { loadSleepPlace, movedSleepPlace, saveSleepPlace, sleepLoggerIndex } from './settings/sleepLoggerPlace'
 import type { SleepPlace } from './settings/sleepLoggerPlace'
 import { isHealthConnectSleepReady } from './sleep/healthConnectSleepReady'
+import { sleepImporter } from './import/sleepAutoImport'
 import {
   cancelStopwatch,
   getActiveStopwatches,
@@ -202,6 +203,27 @@ function App() {
     apply: applyHealthImport,
     onImported: (outcome) => {
       showAutoImportMessage(t.app.autoImport.health(describeImportedDays(outcome.dates)))
+      setRestoreCount((count) => count + 1)
+    },
+  })
+
+  // Phone app: Health Connect sleep, same rules; only nights not stored yet
+  // (src/import/sleepAutoImport.ts). Never asks for permission.
+  useAutoImport({
+    importer: sleepImporter,
+    controller: syncController,
+    syncConfigured: isSyncConfigured(),
+    hasAccess: isHealthConnectSleepReady,
+    async preview() {
+      const { previewDeviceSleepImport } = await import('./import/deviceSleepImport')
+      return previewDeviceSleepImport({ askPermission: false })
+    },
+    async apply(plan) {
+      const { applySleepImport } = await import('./import/sleepImport')
+      return applySleepImport(plan)
+    },
+    onImported: (outcome) => {
+      showAutoImportMessage(t.app.autoImport.sleep(describeImportedDays(outcome.dates, 'nights')))
       setRestoreCount((count) => count + 1)
     },
   })

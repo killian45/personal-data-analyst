@@ -19,6 +19,7 @@ import { buildDailySamples, buildExerciseSamples } from '../../healthData/health
 import { transactionSample } from '../../ynab/ynabImport'
 import { localDateTimeToUtc } from '../../time/time'
 
+import { DASHBOARD_VIEW_STORAGE_KEY, DEFAULT_DASHBOARD_VIEW, saveDashboardView } from '../../settings/dashboardView'
 import Dashboard from './Dashboard'
 
 // "Today" is 10 November 2026 (tests run in America/New_York).
@@ -61,6 +62,8 @@ describe('Dashboard', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
+    // These tests were written for 30 days; the default (7 days) has its own test below.
+    saveDashboardView({ ...DEFAULT_DASHBOARD_VIEW, preset: '30d' })
     await db.delete()
     await db.open()
   })
@@ -235,6 +238,28 @@ describe('Dashboard', () => {
     // 12.50 (out), 3.00 and 0 on 10 Nov (in).
     expect(panel).toHaveTextContent('Goal “Eat out less”: at most 10.00 EUR. In range on 2 of 3 days with data.')
     expect(panel).not.toHaveTextContent('Gone')
+  })
+
+  it('opens on 7 days by default, and remembers the period and grouping after leaving the page', async () => {
+    localStorage.removeItem(DASHBOARD_VIEW_STORAGE_KEY) // a device that never chose
+    await logWeek()
+    const { unmount } = render(<Dashboard />)
+    await screen.findByRole('region', { name: 'Sleep duration' })
+    expect(screen.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('navigation', { name: 'Move through periods' })).toHaveTextContent('4 Nov – 10 Nov 2026')
+
+    await userEvent.click(screen.getByRole('button', { name: '90 days' }))
+    await userEvent.selectOptions(screen.getByLabelText('Group by'), 'week')
+    // Moving back in time is not remembered: it opens on the period ending today.
+    await userEvent.click(screen.getByRole('button', { name: /previous/i }))
+    expect(screen.getByRole('button', { name: 'Back to today' })).toBeInTheDocument()
+    unmount() // another page, or a reload
+
+    render(<Dashboard />)
+    await screen.findByRole('region', { name: 'Sleep duration' })
+    expect(screen.getByRole('button', { name: '90 days' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('Group by')).toHaveValue('week')
+    expect(screen.queryByRole('button', { name: 'Back to today' })).not.toBeInTheDocument()
   })
 
   it('groups the data table by week and lets the range change', async () => {
@@ -611,6 +636,19 @@ describe('Dashboard', () => {
     await userEvent.click(within(panel).getByText(/^Show data \(/))
     const rows = within(within(panel).getByRole('table', { name: 'Spending (YNAB) values' })).getAllByRole('row').map((row) => row.textContent)
     expect(rows).toEqual(expect.arrayContaining([expect.stringMatching(/^8 Nov 2026.*12\.5/), expect.stringMatching(/^9 Nov 20260/)]))
+  })
+
+  it('Spending: the smaller categories are grouped as "Other categories", apart from a real category called Other', async () => {
+    const options = { budgetId: 'b1', currency: 'EUR', zone: 'Europe/Paris', importedAt: '2026-11-10T08:00:00.000Z', newId: () => crypto.randomUUID() }
+    const names = ['Other', 'C8', 'C7', 'C6', 'C5', 'C4', 'C3', 'C2', 'C1']
+    await db.externalSamples.bulkAdd(names.map((categoryName, index) => transactionSample({
+      id: `t${index}`, date: '2026-11-08', amount: -(9 - index) * 1000, memo: null, cleared: null, approved: true, flagColor: null, accountName: 'A', payeeName: null,
+      categoryName, transferAccountId: null, deleted: false, subtransactions: [],
+    }, options)))
+    render(<Dashboard />)
+    const panel = await screen.findByRole('region', { name: 'Spending (YNAB)' })
+    expect(within(within(panel).getByRole('list', { name: 'Legend' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['Other', 'C8', 'C7', 'C6', 'C5', 'C4', 'C3', 'Other categories'])
   })
 
   it('Spending: choose categories; only they are stacked and counted, with stable colours', async () => {

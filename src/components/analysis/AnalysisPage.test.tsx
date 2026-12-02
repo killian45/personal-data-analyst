@@ -52,6 +52,8 @@ describe('AnalysisPage', () => {
     expect(details).toContainElement(within(result).getByRole('rowheader', { name: 'Pearson r (straight-line)' }))
     expect(within(result).getByText(/^Based on 20 days with both values/)).toBeInTheDocument()
     expect(within(result).getByText('Show data (20 days)')).toBeInTheDocument()
+    // The scatter plot names its vertical axis (Y) above the plot.
+    expect(within(within(result).getByRole('figure')).getByText('Steps', { selector: 'p' })).toBeInTheDocument()
     expect(within(result).getByText(/does not show that one causes the other/)).toBeInTheDocument()
     expect(within(result).getByText(/^Small sample: 20 days/)).toBeInTheDocument()
 
@@ -72,6 +74,7 @@ describe('AnalysisPage', () => {
     await userEvent.selectOptions(screen.getByLabelText('Y measured'), '1')
     expect(await screen.findByText(/Steps \(the next day\)/)).toBeInTheDocument()
     expect(screen.getByText('1 day later (shown above)')).toBeInTheDocument()
+    expect(within(screen.getByRole('figure')).getByText('Steps (1 day later)', { selector: 'p' })).toBeInTheDocument()
 
     await userEvent.selectOptions(screen.getByLabelText('Y measured'), '0')
     await userEvent.selectOptions(screen.getByLabelText('Measure Y'), 'Coffee')

@@ -85,59 +85,64 @@ function MeasureSelect({ id, label, value, measures, onChange }: { id: string; l
 function ScatterPlot({ result, x, y }: { result: CorrelationResult; x: Measure; y: Measure }) {
   const theme = useChartTheme()
   const points = result.pairs.map((pair) => ({ date: pair.date, x: pair.x, y: pair.y }))
+  const yTitle = `${y.label}${result.lag > 0 ? ` (${delayLabel(result.lag).toLowerCase()})` : ''}`
   return (
-    <figure className="h-72" aria-label={messages().analysis.scatterAlt(x.label, y.label)}>
-      <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 288 }}>
-        <ScatterChart margin={{ top: 8, right: 16, bottom: 24, left: 8 }}>
-          <CartesianGrid stroke={theme.grid} strokeWidth={1} />
-          <XAxis
-            type="number"
-            dataKey="x"
-            name={x.label}
-            domain={['auto', 'auto']}
-            tickFormatter={(value: number) => formatMeasureValue(x, value)}
-            stroke={theme.axis}
-            tick={{ fill: theme.axis, fontSize: 12 }}
-            label={{ value: x.label, position: 'insideBottom', offset: -16, fill: theme.axis, fontSize: 12 }}
-          />
-          <YAxis
-            type="number"
-            dataKey="y"
-            name={y.label}
-            domain={['auto', 'auto']}
-            width={72}
-            tickFormatter={(value: number) => formatMeasureValue(y, value)}
-            stroke={theme.axis}
-            tick={{ fill: theme.axis, fontSize: 12 }}
-          />
-          <Tooltip
-            cursor={{ stroke: theme.grid }}
-            content={({ active, payload }) => {
-              const point = active ? (payload?.[0]?.payload as { date: string; x: number; y: number } | undefined) : undefined
-              if (!point) return null
-              const [year, month, day] = point.date.split('-')
-              return (
-                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
-                  <p className="font-medium">{`${day}/${month}/${year}`}</p>
-                  <p>{x.label}: {formatMeasureValue(x, point.x)}</p>
-                  <p>{y.label}{result.lag > 0 ? ` (${delayLabel(result.lag).toLowerCase()})` : ''}: {formatMeasureValue(y, point.y)}</p>
-                </div>
-              )
-            }}
-          />
-          <Scatter
-            data={points}
-            isAnimationActive={false}
-            shape={(props: { cx?: number; cy?: number }) => (
-              <g>
-                {/* 24 px hover target, 8 px dot with a 2 px surface ring. */}
-                <circle cx={props.cx} cy={props.cy} r={12} fill="transparent" />
-                <circle cx={props.cx} cy={props.cy} r={4} fill={theme.series} stroke={theme.surface} strokeWidth={2} />
-              </g>
-            )}
-          />
-        </ScatterChart>
-      </ResponsiveContainer>
+    <figure aria-label={messages().analysis.scatterAlt(x.label, y.label)}>
+      {/* Title of the vertical axis, written level above it: long names do not fit turned sideways. */}
+      <p className="text-xs text-slate-500">{yTitle}</p>
+      <div className="h-72">
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 288 }}>
+          <ScatterChart margin={{ top: 8, right: 16, bottom: 24, left: 8 }}>
+            <CartesianGrid stroke={theme.grid} strokeWidth={1} />
+            <XAxis
+              type="number"
+              dataKey="x"
+              name={x.label}
+              domain={['auto', 'auto']}
+              tickFormatter={(value: number) => formatMeasureValue(x, value)}
+              stroke={theme.axis}
+              tick={{ fill: theme.axis, fontSize: 12 }}
+              label={{ value: x.label, position: 'insideBottom', offset: -16, fill: theme.axis, fontSize: 12 }}
+            />
+            <YAxis
+              type="number"
+              dataKey="y"
+              name={y.label}
+              domain={['auto', 'auto']}
+              width={72}
+              tickFormatter={(value: number) => formatMeasureValue(y, value)}
+              stroke={theme.axis}
+              tick={{ fill: theme.axis, fontSize: 12 }}
+            />
+            <Tooltip
+              cursor={{ stroke: theme.grid }}
+              content={({ active, payload }) => {
+                const point = active ? (payload?.[0]?.payload as { date: string; x: number; y: number } | undefined) : undefined
+                if (!point) return null
+                const [year, month, day] = point.date.split('-')
+                return (
+                  <div className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs shadow-sm">
+                    <p className="font-medium">{`${day}/${month}/${year}`}</p>
+                    <p>{x.label}: {formatMeasureValue(x, point.x)}</p>
+                    <p>{yTitle}: {formatMeasureValue(y, point.y)}</p>
+                  </div>
+                )
+              }}
+            />
+            <Scatter
+              data={points}
+              isAnimationActive={false}
+              shape={(props: { cx?: number; cy?: number }) => (
+                <g>
+                  {/* 24 px hover target, 8 px dot with a 2 px surface ring. */}
+                  <circle cx={props.cx} cy={props.cy} r={12} fill="transparent" />
+                  <circle cx={props.cx} cy={props.cy} r={4} fill={theme.series} stroke={theme.surface} strokeWidth={2} />
+                </g>
+              )}
+            />
+          </ScatterChart>
+        </ResponsiveContainer>
+      </div>
     </figure>
   )
 }

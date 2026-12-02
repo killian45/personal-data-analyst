@@ -182,6 +182,16 @@ describe('spendingByCategory (stacked chart)', () => {
     // Other = C2 + C1 + C0 = 3 + 2 + 1
     expect(result.series[7].daily).toEqual([{ date: '2026-11-08', value: 6 }])
   })
+
+  it('a real category called "Other" stays its own category, apart from the grouped smaller ones', () => {
+    const many = Array.from({ length: 10 }, (_, index) => sample(`t${index}`, '2026-11-08', -(index + 1) * 1000, index === 9 ? 'Other' : `C${index}`))
+    const result = spendingByCategory(many, '2026-11-08')
+    expect(result.categories).toEqual(['Other', 'C8', 'C7', 'C6', 'C5', 'C4', 'C3', OTHER_CATEGORY])
+    expect(new Set(result.categories).size).toBe(8)
+    // The real "Other" keeps its own 10; the group is C2 + C1 + C0 = 6.
+    expect(result.series[0]).toEqual({ key: 'Other', daily: [{ date: '2026-11-08', value: 10 }] })
+    expect(result.series[7].daily).toEqual([{ date: '2026-11-08', value: 6 }])
+  })
 })
 
 describe('chosen categories', () => {

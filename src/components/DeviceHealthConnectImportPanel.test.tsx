@@ -70,6 +70,23 @@ describe('DeviceHealthConnectImportPanel', () => {
     expect(await screen.findByText('Nothing new to import.')).toBeInTheDocument()
   })
 
+  it('shows the automatic import, on by default, and turns it off and on', async () => {
+    const { sleepImporter, SLEEP_AUTO_IMPORT_STORAGE_KEY } = await import('../import/sleepAutoImport')
+    localStorage.removeItem(SLEEP_AUTO_IMPORT_STORAGE_KEY)
+    sleepImporter.resetForTests()
+    render(<DeviceHealthConnectImportPanel controller={null} syncConfigured={false} onImported={vi.fn()} />)
+    expect(screen.getByText(/New nights are also imported automatically/)).toBeInTheDocument()
+    expect(screen.getByText('Automatic import:').parentElement).toHaveTextContent('Automatic import: on')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off automatic import' }))
+    expect(screen.getByText('Automatic import:').parentElement).toHaveTextContent('Automatic import: off')
+    expect(sleepImporter.getState().enabled).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on automatic import' }))
+    expect(sleepImporter.getState().enabled).toBe(true)
+    localStorage.removeItem(SLEEP_AUTO_IMPORT_STORAGE_KEY)
+    sleepImporter.resetForTests()
+  })
+
   it('offers logging a night by hand beside the import', async () => {
     const onImported = vi.fn()
     render(<DeviceHealthConnectImportPanel controller={null} syncConfigured={false} onImported={onImported} />)

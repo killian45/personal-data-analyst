@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach } from 'vitest'
 
+import { DASHBOARD_VIEW_STORAGE_KEY } from '../settings/dashboardView'
 import { FEATURES_STORAGE_KEY, resetFeaturesCache } from '../settings/features'
 import { WELCOME_DONE_KEY } from '../settings/welcome'
 
@@ -37,4 +38,6 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.localStorage?.removeItem(FEATURES_STORAGE_KEY)
   resetFeaturesCache()
+  // The Dashboard's remembered period starts from the default in each test.
+  globalThis.localStorage?.removeItem(DASHBOARD_VIEW_STORAGE_KEY)
 })

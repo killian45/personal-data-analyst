@@ -102,11 +102,11 @@ export function decideAutoImport(input: {
   return { run: true }
 }
 
-/** Short description of the imported days, e.g. "1 day (11/11/2026)". */
-export function describeImportedDays(dates: readonly string[]): string {
+/** Short description of the imported days, e.g. "1 day (11/11/2026)"; nights for sleep. */
+export function describeImportedDays(dates: readonly string[], unit: 'days' | 'nights' = 'days'): string {
   const sorted = [...dates].sort()
   const t = messages().importText
-  const count = t.days(sorted.length)
+  const count = t[unit](sorted.length)
   if (sorted.length === 0) return count
   if (sorted.length <= 3) return t.daysList(count, sorted.map(formatDayMonthYear).join(', '))
   return t.daysRange(count, formatDayMonthYear(sorted[0]), formatDayMonthYear(sorted[sorted.length - 1]))

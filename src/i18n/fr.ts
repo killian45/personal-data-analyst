@@ -59,6 +59,7 @@ export const fr: Messages = {
     autoImport: {
       screenTime: (days: string) => `Temps d'écran importé automatiquement : ${days}.`,
       health: (days: string) => `Activité et données cardiaques de Health Connect importées automatiquement : ${days}.`,
+      sleep: (nights: string) => `Sommeil de Health Connect importé automatiquement : ${nights}.`,
       ynab: (days: string) => `Transactions YNAB importées automatiquement : ${days}.`,
     },
   },
@@ -610,6 +611,7 @@ export const fr: Messages = {
 
     spending: {
       title: 'Dépenses (YNAB)',
+      otherCategories: 'Autres catégories',
       descriptionChosen:
         'Argent dépensé par jour dans les catégories choisies (revenus et virements entre vos propres comptes non compris).',
       descriptionAll:
@@ -1761,6 +1763,9 @@ export const fr: Messages = {
     title: 'Importer le sommeil depuis Health Connect',
     intro:
       "Lit vos périodes de sommeil (avec les phases) dans Health Connect sur ce téléphone. Seul le sommeil est lu, rien n'est écrit dans Health Connect, et vous voyez un aperçu avant tout enregistrement. Les nuits déjà présentes dans l'application sont ignorées.",
+    autoIntro:
+      "Les nouvelles nuits sont aussi importées automatiquement quand l'application s'ouvre ou revient à l'écran (au plus une fois par heure). Les nuits modifiées ou supprimées ne sont jamais touchées automatiquement : cette vérification les liste.",
+    outcomeImported: (nights: string, count: number) => plural(count, { one: `${nights} ajoutée`, other: `${nights} ajoutées` }),
     syncFirst:
       "Synchronisez d'abord : ce téléphone est lié à la synchronisation, les nuits déjà importées sur vos autres appareils doivent arriver avant l'import, pour être reconnues comme les mêmes nuits.",
     reading: 'Lecture de Health Connect…',
@@ -2608,6 +2613,7 @@ export const fr: Messages = {
 
   importText: {
     days: (n: number) => plural(n, { one: `${n} jour`, other: `${n} jours` }),
+    nights: (n: number) => plural(n, { one: `${n} nuit`, other: `${n} nuits` }),
     daysList: (count: string, dates: string) => `${count} (${dates})`,
     daysRange: (count: string, from: string, to: string) => `${count} (du ${from} au ${to})`,
     unknownError: 'Erreur inconnue',
