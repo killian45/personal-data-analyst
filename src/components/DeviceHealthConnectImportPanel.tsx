@@ -4,7 +4,9 @@ import { messages } from '../i18n'
 import { importResultText } from '../import/importReport'
 import type { SleepImportPlan } from '../import/sleepImport'
 import type { SyncController, SyncSnapshot } from '../sync/syncController'
+import { createManualSleepSession } from '../database/sleepSessions'
 import { SleepImportPreview } from './SleepImportPreview'
+import { SleepLogger } from './SleepLogger'
 
 interface DeviceHealthConnectImportPanelProps {
   /** Sync controller once loaded (null: sync off or still loading). */
@@ -129,6 +131,16 @@ export default function DeviceHealthConnectImportPanel({
           />
         </div>
       )}
+
+      {/* Beside the import (user request 2026-12-02): where Health Connect
+          brings the sleep, the Log page has no sleep logger, so it is here. */}
+      <SleepLogger
+        variant="plain"
+        onCreateSleep={async (input) => {
+          await createManualSleepSession(input)
+          onImported()
+        }}
+      />
     </section>
   )
 }

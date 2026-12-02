@@ -1,4 +1,4 @@
-import { parseDateDMY } from '../logging/dateTimeInput'
+import { parseDateDMY, typeDateDMY } from '../logging/dateTimeInput'
 import { messages } from '../i18n'
 
 interface DateDMYFieldProps {
@@ -46,7 +46,7 @@ export function DateDMYField({
         placeholder={t.fields.datePlaceholder}
         maxLength={10}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => onChange(typeDateDMY(value, event.target.value))}
         aria-invalid={invalid}
         className={`w-full rounded-md border bg-white px-3 py-2 text-sm tabular-nums ${
           invalid ? 'border-red-400' : 'border-slate-300'

@@ -46,12 +46,18 @@ describe('AnalysisPage', () => {
     const result = await screen.findByRole('region', { name: 'Coffee and Steps' })
     expect(within(result).getByText(/^On days when Coffee is higher, Steps \(the same day\) tends to be higher — a strong relation/)).toBeInTheDocument()
     expect(within(result).getByRole('rowheader', { name: 'Pearson r (straight-line)' })).toBeInTheDocument()
+    // The figures are behind "Statistical details", closed at first (UX audit 2026-12-01).
+    const details = within(result).getByText('Statistical details').closest('details')
+    expect(details).not.toHaveAttribute('open')
+    expect(details).toContainElement(within(result).getByRole('rowheader', { name: 'Pearson r (straight-line)' }))
     expect(within(result).getByText(/^Based on 20 days with both values/)).toBeInTheDocument()
     expect(within(result).getByText('Show data (20 days)')).toBeInTheDocument()
     expect(within(result).getByText(/does not show that one causes the other/)).toBeInTheDocument()
     expect(within(result).getByText(/^Small sample: 20 days/)).toBeInTheDocument()
 
     const profile = screen.getByRole('region', { name: 'Delay profile' })
+    expect(within(profile).getByText(/Does the second measure follow the first a few days later\?/)).toBeInTheDocument()
+    expect(within(profile).getByText('Show the comparison for each delay').closest('details')).not.toHaveAttribute('open')
     const rows = within(profile).getAllByRole('row').slice(1)
     expect(rows).toHaveLength(8)
     expect(rows[0]).toHaveTextContent('Same day (shown above)')
@@ -79,6 +85,38 @@ describe('AnalysisPage', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('Days of X'), 'custom')
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a start and end date (dd/mm/yyyy).')
+  })
+
+  it('ranks all relations on demand, strongest first, and opens a pair', async () => {
+    await seed()
+    const water = await createHabit({ name: 'Water', type: 'number' })
+    const glasses = [3, 1, 4, 1, 5, 2, 2, 6, 5, 3, 5, 2, 4, 6, 2, 6, 4, 3, 3, 2]
+    for (let i = 0; i < 20; i += 1) {
+      await createEntry({ habitId: water.id, value: glasses[i], occurredStart: `${addDays('2026-10-01', i)}T12:00:00.000Z`, timezone: 'Europe/Paris' })
+    }
+    render(<AnalysisPage />)
+    const ranking = await screen.findByRole('region', { name: 'All relations, strongest first' })
+    // Nothing computed before asking.
+    expect(within(ranking).queryByRole('table')).not.toBeInTheDocument()
+    await userEvent.click(within(ranking).getByRole('button', { name: 'Rank all relations' }))
+
+    expect(await within(ranking).findByText(/^3 pairs compared; 3 have at least 10 shared days and are ranked below\.$/)).toBeInTheDocument()
+    const rows = within(ranking).getAllByRole('row').slice(1)
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toHaveTextContent('1Coffee — Stepsstrongrise together')
+    expect(rows[0]).toHaveTextContent('20') // days
+    expect(within(ranking).queryByRole('button', { name: /^Show \d+ more$/ })).not.toBeInTheDocument()
+
+    await userEvent.click(within(ranking).getByRole('button', { name: 'Open Coffee and Steps' }))
+    expect(await screen.findByRole('region', { name: 'Coffee and Steps' })).toBeInTheDocument()
+  })
+
+  it('ranking: says when no pair has enough days', async () => {
+    await seed(6)
+    render(<AnalysisPage />)
+    const ranking = await screen.findByRole('region', { name: 'All relations, strongest first' })
+    await userEvent.click(within(ranking).getByRole('button', { name: 'Rank all relations' }))
+    expect(await within(ranking).findByText(/^No pair has at least 10 days with both values yet/)).toBeInTheDocument()
   })
 
   it('overview: compares every ticked pair, strongest first, and opens a pair in the detailed view', async () => {

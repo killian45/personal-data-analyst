@@ -39,7 +39,7 @@ describe('App in French', () => {
     expect(await screen.findByLabelText('Valeur pour Eau')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Vos habitudes' })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Journal des données' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Historique' }))
     expect(await screen.findByText('1–1 sur 1 saisie')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: /Habitude/ })).toBeInTheDocument()
 

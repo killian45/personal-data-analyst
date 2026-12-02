@@ -16,7 +16,7 @@ native speaker).
 
 - Habits of five kinds (number, checkbox, stopwatch, category, text),
   logged in one tap, with comments; sleep logged by hand or imported.
-- Personal Data Log: every entry in one searchable table, editable, with
+- History: every entry in one searchable table, editable, with
   undo and restore of deleted items.
 - Dashboard: charts and statistics over 7, 30 or 90 days or any range.
 - Analysis: do two of your measures move together (with a delay)?

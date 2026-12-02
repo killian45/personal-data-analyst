@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/*
+ * Readability (UX audit 2026-12-01): the smallest text size, used for
+ * help texts, hints and table details, is 14 px instead of Tailwind's
+ * 12 px. Hierarchy comes from weight and colour instead.
+ */
+@theme {
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.25rem;
+}
+
 :root {
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   color: #172033;
@@ -27,6 +37,21 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+/*
+ * Field edges (WCAG 1.4.11, user approved 2026-12-02): text boxes, lists
+ * and date fields need an edge of at least 3:1 against the page so they
+ * can be seen. Tailwind's slate-300 gives 1.5:1; fields use slate-500
+ * (4.8:1 on white). Only fields: buttons and cards keep their light edge.
+ * In Tailwind's utilities layer with a higher specificity than
+ * .border-slate-300, so focus:border-blue-500 (on focus) and red error
+ * edges still win.
+ */
+@layer utilities {
+  :is(input, select, textarea).border-slate-300 {
+    border-color: var(--color-slate-500);
+  }
 }
 
 button {
@@ -79,6 +104,9 @@ button:disabled {
   /* Neutral borders */
   .border-slate-200 { border-color: var(--color-slate-800); }
   .border-slate-300 { border-color: var(--color-slate-700); }
+  /* Fields: a visible edge (3.7:1 on slate-900), blue again when focused. */
+  :is(input, select, textarea).border-slate-300 { border-color: var(--color-slate-500); }
+  :is(input, select, textarea).focus\:border-blue-500:focus { border-color: var(--color-blue-500); }
 
   /* Blue (links, information, focus) */
   .text-blue-700 { color: var(--color-blue-300); }

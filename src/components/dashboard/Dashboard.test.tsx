@@ -76,7 +76,7 @@ describe('Dashboard', () => {
   it('explains what to do when there is no data', async () => {
     render(<Dashboard />)
 
-    expect(await screen.findByText('Nothing to show yet. Log sleep or create habits in Data Logging.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing to show yet. Log sleep or create habits on the Log page.')).toBeInTheDocument()
   })
 
   it('shows sleep duration, bedtime and wake time first, then habits', async () => {

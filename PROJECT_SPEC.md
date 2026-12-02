@@ -386,6 +386,10 @@ Features:
 - Validation feedback.
 - Stopwatch controls.
 - Historical editing.
+- Sleep logged by hand in a "Sleep" card among the habits: last by
+  default, movable with ↑ ↓ (place synced). On a device where Health
+  Connect is allowed to read sleep, the card is not on this page; logging a
+  night by hand is offered in the Health Connect sleep panel instead.
 
 ---
 
@@ -935,7 +939,10 @@ docs/HEALTH_DATA_PLAN.md and docs/YNAB_PLAN.md)
   YNAB edits and deletions followed; spending per day on the Dashboard.
 
 - Goals (user decision 2026-11-12, docs/GOALS_PLAN.md): an optional AI
-  profile, goals (changed 2026-11-25: preparation reminder, intention,
+  profile, goals (changed 2026-11-25, step by step with explanations
+  and habits creatable on the spot since 2026-12-01: intention, the four
+  requirements of what is tracked (relevant, accessible, variable,
+  distinct: yes/no each, 2026-12-01),
   specific goal, ambitious yet realistic yes/no, time period, process or
   outcome, progress measure and — for outcomes — outcome measure with a
   rule and target, the progress measure then having a target of its own
@@ -991,6 +998,9 @@ App usage log (user decision 2026-11-29)
   (found through a synchronised setting; openings are written after a
   successful sync, never twice). Archiving or deleting the habit stops
   the log.
+- Not shown on Data Logging (user decision 2026-12-01): the app enters
+  its values itself; it stays on the Dashboard, Analysis and Personal
+  Data Log.
 - On by default for everyone; can be turned off in Settings & Data →
   Features.
 
@@ -1015,8 +1025,9 @@ possible, on a laptop, Android and iPhone, in the main languages.
   setting to keep dd/mm/yyyy and 24-hour. Machine translations are marked
   as such until a native speaker has checked them.
 - Personal features (Goals with local AI, YNAB, location, screen time)
-  are available to everyone but switched off by default for new people;
-  the Personal CRM is on by default (user decision 2026-11-21). The
+  are available to everyone; since 2026-12-01 (user decision) the
+  welcome screen proposes every feature ticked (before: only the
+  Personal CRM, voice logging and the app usage log). The
   owner's own devices keep everything on.
 - Public name "Personal Data Analyst"; MIT licence; web version on
   Cloudflare Pages; the code is published as a clean new copy without the

@@ -76,6 +76,11 @@ describe('What this device imports (Android app)', () => {
     expect(screen.getByText(/Screen time:/)).toHaveTextContent('Screen time: on')
   })
 
+  it('says what needs internet', () => {
+    renderPage()
+    expect(screen.getByText(/^Everything works without internet, except syncing between your devices/)).toBeInTheDocument()
+  })
+
   it('turning Health Connect off hides its sleep, activity and file panels only', async () => {
     const user = userEvent.setup()
     renderPage()

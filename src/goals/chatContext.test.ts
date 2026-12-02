@@ -72,7 +72,7 @@ describe('buildChatContext', () => {
   it('describes the profile, each goal with the app’s figures, and the 30-day statistics', () => {
     const context = buildChatContext({
       profile: { ...EMPTY_PROFILE, epochs: [{ title: 'University', text: 'Studied in Lyon.' }], virtues: 'Patient.', aiStyle: 'Direct', aiFormat: '' },
-      goals: [goal('a', '2026-11-01', '2026-11-30', { title: 'Drink 2 litres a day' })],
+      goals: [goal('a', '2026-11-01', '2026-11-30', { title: 'Drink 2 litres a day', requirements: { relevant: true, accessible: true, variable: false, distinct: true } })],
       measures: [water, sleep],
       today: TODAY,
     })
@@ -90,6 +90,7 @@ describe('buildChatContext', () => {
     expect(line).toContain('So far: 2,000 ml, on track (2 days with data).')
     expect(line).toContain('on 50 % of days (2 days with data).')
     expect(line).toContain('The person judges this goal ambitious yet realistic: yes.')
+    expect(line).toContain('What is tracked, as the person judges it: relevant yes, accessible yes, variable no, distinct yes.')
     expect(context.sections[3].lines).toEqual([
       'Period: 12/10/2026 to 10/11/2026 (30 days).',
       'Sleep duration: on average 7 h 00 min per night (6 nights); no comparison with the previous period (too few days).',

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { DragEvent } from 'react'
 
 import type { CreateEntryInput } from '../../database/entries'
@@ -67,6 +68,8 @@ export function HabitCard({
   onDragEnd,
 }: HabitCardProps) {
   const t = messages()
+  // Delete and cancel-timer are confirmed on the card (UX audit 2026-12-01).
+  const [confirming, setConfirming] = useState<'delete' | 'cancelTimer' | null>(null)
   const typeLabel = habitTypeLabel(habit.type)
 
   const elapsedMilliseconds = activeTimer
@@ -207,13 +210,22 @@ export function HabitCard({
 
                     <button
                       type="button"
-                      onClick={() => onCancel(habit)}
+                      onClick={() => setConfirming('cancelTimer')}
                       disabled={busy}
                       className="rounded-md border border-slate-300 px-3 py-2 text-xs font-medium hover:bg-white disabled:opacity-50"
                     >
                       {t.habitCard.cancelTimer}
                     </button>
                   </div>
+                  {confirming === 'cancelTimer' && (
+                    <InlineConfirm
+                      message={t.stopwatch.confirmCancel(habit.name)}
+                      confirmLabel={t.habitCard.confirmCancelTimer}
+                      keepLabel={t.habitCard.keepRunning}
+                      onConfirm={() => { setConfirming(null); onCancel(habit) }}
+                      onKeep={() => setConfirming(null)}
+                    />
+                  )}
                 </>
               ) : (
                 <>
@@ -262,14 +274,49 @@ export function HabitCard({
 
             <button
               type="button"
-              onClick={() => onDelete(habit)}
+              onClick={() => setConfirming('delete')}
               className="rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
             >
               {t.common.delete}
             </button>
           </div>
+          {confirming === 'delete' && (
+            <InlineConfirm
+              message={t.habitList.confirmDelete(habit.name)}
+              confirmLabel={t.habitCard.confirmDelete}
+              keepLabel={t.habitCard.keepHabit}
+              onConfirm={() => { setConfirming(null); onDelete(habit) }}
+              onKeep={() => setConfirming(null)}
+            />
+          )}
         </div>
       </div>
     </article>
+  )
+}
+
+/**
+ * Asks on the card before a delete or cancel that cannot be undone here.
+ * The safe choice gets the focus, so pressing Enter by mistake keeps things.
+ */
+function InlineConfirm({ message, confirmLabel, keepLabel, onConfirm, onKeep }: {
+  message: string
+  confirmLabel: string
+  keepLabel: string
+  onConfirm: () => void
+  onKeep: () => void
+}) {
+  return (
+    <div aria-live="polite" className="mt-3 space-y-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+      <p>{message}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={onConfirm} className="rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700">
+          {confirmLabel}
+        </button>
+        <button type="button" autoFocus onClick={onKeep} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50">
+          {keepLabel}
+        </button>
+      </div>
+    </div>
   )
 }

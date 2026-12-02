@@ -5,7 +5,7 @@ import { locationSamples } from '../location/testLocation'
 import { screenTimeSample } from '../screenTime/testScreenTime'
 import { processSleep } from '../sleep/engine/processSleep'
 
-import { buildMeasures } from './measures'
+import { buildMeasures, labelMeasureId } from './measures'
 
 const T = '2026-11-01T00:00:00.000Z'
 const base = { color: '#2563eb', archived: false, sortOrder: 0, syncStatus: 'pending', revision: 1, syncedRevision: null, createdAt: T, updatedAt: T, deletedAt: null } as const
@@ -33,7 +33,36 @@ function data(changes: Record<string, unknown> = {}) {
 }
 
 describe('buildMeasures', () => {
-  it('lists sleep, number/stopwatch/checkbox habits (not label/text), screen time and location', () => {
+  it('gives each label of a label habit its own measure: times chosen per day, missing on days without the habit', () => {
+    const feelings = { ...base, id: 'feel', name: 'Feeling', type: 'label', labelOptions: ['Calm', 'Stressed', 'Tired'] } as unknown as Habit
+    const entries = [
+      entry('feel', 'label', 'Calm', 3),
+      entry('feel', 'label', 'Stressed', 4),
+      { ...entry('feel', 'label', 'Stressed', 4), id: 'feel-4b', occurredStart: '2026-11-04T18:00:00.000Z' },
+      entry('feel', 'label', 'Old label', 6), // no longer in the options
+      // No entry of Feeling on the 5th: missing, not 0.
+    ]
+    const measures = buildMeasures(data({ habits: [feelings], entries })).filter((m) => m.id.startsWith('label:'))
+    expect(measures.map((m) => m.label)).toEqual([
+      'Feeling: Calm (times a day)', 'Feeling: Stressed (times a day)', 'Feeling: Tired (times a day)', 'Feeling: Old label (times a day)',
+    ])
+    expect(measures.map((m) => [m.group, m.kind, m.unit, m.per])).toEqual(Array(4).fill(['Habits', 'number', null, 'day']))
+    const daily = (label: string) => measures.find((m) => m.id === labelMeasureId('feel', label))?.daily
+    expect(daily('Calm')).toEqual([{ date: '2026-11-03', value: 1 }, { date: '2026-11-04', value: 0 }, { date: '2026-11-06', value: 0 }])
+    expect(daily('Stressed')).toEqual([{ date: '2026-11-03', value: 0 }, { date: '2026-11-04', value: 2 }, { date: '2026-11-06', value: 0 }])
+    expect(daily('Tired')).toEqual([{ date: '2026-11-03', value: 0 }, { date: '2026-11-04', value: 0 }, { date: '2026-11-06', value: 0 }])
+    expect(daily('Old label')).toEqual([{ date: '2026-11-03', value: 0 }, { date: '2026-11-04', value: 0 }, { date: '2026-11-06', value: 1 }])
+  })
+
+  it('label measure ids accept any text and fit what formulas accept', () => {
+    const id = labelMeasureId('3f2a-uuid', 'Très fatigué·e / l’après-midi')
+    expect(id.startsWith('label:3f2a-uuid:')).toBe(true)
+    expect(id).toMatch(/^[A-Za-z0-9:_\-.,@ ]{1,300}$/)
+    expect(labelMeasureId('h', 'a')).not.toBe(labelMeasureId('h', 'b'))
+    expect(labelMeasureId('h', 'Calm')).toBe(labelMeasureId('h', 'Calm'))
+  })
+
+  it('lists sleep, habits (each label of a label habit, no text habits), screen time and location', () => {
     const measures = buildMeasures(data())
     expect(measures.map((m) => [m.id, m.group, m.kind, m.per])).toEqual([
       ['sleep:duration', 'Sleep', 'duration', 'night'],
@@ -42,6 +71,7 @@ describe('buildMeasures', () => {
       ['sleep:wakeTime', 'Sleep', 'clock', 'night'],
       ['habit:water', 'Habits', 'number', 'day'],
       ['habit:gym', 'Habits', 'binary', 'day'],
+      ['label:mood:R29vZA', 'Habits', 'number', 'day'], // "Good" in base64url; no entry yet
       ['screenTime', 'Screen time', 'duration', 'day'],
       ['location:distance', 'Location', 'number', 'day'],
       ['location:active', 'Location', 'duration', 'day'],
@@ -84,6 +114,8 @@ describe('buildMeasures', () => {
     const last = measures.at(-1)!
     expect([last.id, last.label, last.group, last.kind, last.unit]).toEqual(['formula:f_double001', 'Double water', 'My formulas', 'number', 'ml'])
     expect(last.daily).toEqual([{ date: '2026-11-09', value: 1500 }])
+    // The measures it is made from (the all-relations ranking leaves those pairs out).
+    expect(last.uses).toEqual(['habit:water'])
     expect(measures.some((m) => m.id === 'formula:f_broken001')).toBe(false)
   })
 })

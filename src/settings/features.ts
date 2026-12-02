@@ -1,10 +1,10 @@
 /**
  * Optional features (sharing plan S4, PROJECT_SPEC.md "Sharing").
  *
- * New people start with a simple app: the Personal CRM on, the personal
- * features (Goals with local AI, YNAB, location, screen time) off. They
- * choose on the welcome screen and change it later in Settings & Data →
- * Features.
+ * New people see every feature ticked on the welcome screen (owner
+ * decision 2026-12-01; before, only the CRM, voice logging and the app
+ * usage log were). They untick what they do not want there, or later in
+ * Settings & Data → Features.
  *
  * A feature that is off: its page and import panels are hidden, its
  * automatic and background imports stop, and its Dashboard panels and
@@ -35,17 +35,18 @@ export const ALL_FEATURES_ON: FeatureSwitches = {
 }
 
 /**
- * What the welcome screen proposes to new people (owner decisions: CRM on
- * 2026-11-21; voice logging on 2026-11-29 — Android app only, and the
- * microphone is only asked for when first used; app usage log on
- * 2026-11-29).
+ * What the welcome screen proposes to new people: everything (owner
+ * decision 2026-12-01). Turning a feature on asks for nothing by itself:
+ * the microphone is asked for when voice logging is first used, screen
+ * time needs usage access granted by the person, YNAB needs their own
+ * token, Goals' chat needs a local AI on a computer.
  */
 export const NEW_PERSON_FEATURES: FeatureSwitches = {
   crm: true,
-  goals: false,
-  location: false,
-  screenTime: false,
-  ynab: false,
+  goals: true,
+  location: true,
+  screenTime: true,
+  ynab: true,
   voice: true,
   appOpens: true,
 }

@@ -69,8 +69,30 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000)
 }
 
+// Results already computed, by number of days then date: correlations call
+// addDays for every day of every pair, and building a Date each time made
+// ranking all pairs slow. Pure function, so remembering changes nothing.
+const addDaysCache = new Map<number, Map<string, string>>()
+let addDaysCached = 0
+const ADD_DAYS_CACHE_LIMIT = 200_000
+
 /** Date plus a number of days ("YYYY-MM-DD"). */
 export function addDays(date: string, days: number): string {
+  let byDate = addDaysCache.get(days)
+  const known = byDate?.get(date)
+  if (known !== undefined) return known
   const [year, month, day] = date.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+  const result = new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+  if (addDaysCached >= ADD_DAYS_CACHE_LIMIT) {
+    addDaysCache.clear()
+    addDaysCached = 0
+    byDate = undefined
+  }
+  if (!byDate) {
+    byDate = new Map()
+    addDaysCache.set(days, byDate)
+  }
+  byDate.set(date, result)
+  addDaysCached += 1
+  return result
 }

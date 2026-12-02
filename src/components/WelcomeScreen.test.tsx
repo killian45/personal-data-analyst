@@ -33,9 +33,10 @@ describe('welcome screen (sharing plan S4)', () => {
     expect(screen.getByText(/Times are recorded in this device's timezone/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
 
-    // Step 2: CRM proposed on, the personal features off; turn Goals on.
-    expect(screen.getByRole('checkbox', { name: 'Use Personal CRM' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'Use Spending (YNAB)' })).not.toBeChecked()
+    // Step 2: every feature proposed on; turn Goals off.
+    const boxes = screen.getAllByRole('checkbox')
+    expect(boxes.length).toBeGreaterThanOrEqual(7)
+    for (const box of boxes) expect(box).toBeChecked()
     await userEvent.click(screen.getByRole('checkbox', { name: 'Use Goals and local AI' }))
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
 
@@ -44,7 +45,7 @@ describe('welcome screen (sharing plan S4)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
 
     // Step 4: the tour; nothing saved yet.
-    expect(screen.getByRole('heading', { name: 'Data Logging' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Log' })).toBeInTheDocument()
     expect(isWelcomeDone()).toBe(false)
     for (let card = 1; card < 4; card++) await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('heading', { name: 'Settings & Data' })).toBeInTheDocument()
@@ -52,7 +53,7 @@ describe('welcome screen (sharing plan S4)', () => {
 
     expect(onDone).toHaveBeenCalledOnce()
     expect(isWelcomeDone()).toBe(true)
-    expect(getFeatures()).toEqual({ ...NEW_PERSON_FEATURES, goals: true })
+    expect(getFeatures()).toEqual({ ...NEW_PERSON_FEATURES, goals: false })
   })
 
   it('the tour can be skipped', async () => {
@@ -86,9 +87,9 @@ describe('welcome screen (sharing plan S4)', () => {
     for (let step = 1; step < 4; step++) await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     await userEvent.click(screen.getByRole('button', { name: 'Skip the tour' }))
     expect(await screen.findByRole('heading', { name: 'Your habits' })).toBeInTheDocument()
-    // New person: CRM in the menu, Goals not.
+    // New person with the proposed features: CRM and Goals in the menu.
     expect(screen.getByRole('button', { name: 'CRM' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Goals' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Goals' })).toBeInTheDocument()
   })
 })
 

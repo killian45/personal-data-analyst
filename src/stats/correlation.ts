@@ -47,7 +47,7 @@ export function pairObservations(x: readonly Observation[], y: readonly Observat
   const pairs: PairedDay[] = []
   for (const o of x) {
     if (typeof o.value !== 'number' || !Number.isFinite(o.value)) continue
-    const yValue = yByDate.get(addDays(o.date, lag))
+    const yValue = yByDate.get(lag === 0 ? o.date : addDays(o.date, lag))
     if (yValue !== undefined) pairs.push({ date: o.date, x: o.value, y: yValue })
   }
   return pairs.sort((a, b) => a.date.localeCompare(b.date))
@@ -155,8 +155,12 @@ export interface CorrelationResult {
   pairs: PairedDay[]
 }
 
-/** Correlates two daily series at a given delay (see conventions above). */
-export function correlate(x: readonly Observation[], y: readonly Observation[], lag = 0): CorrelationResult {
+/**
+ * Correlates two daily series at a given delay (see conventions above).
+ * `withSpearman: false` leaves Spearman's ρ out (null), for lists that show
+ * only Pearson's r: ranking every pair is then about twice as fast.
+ */
+export function correlate(x: readonly Observation[], y: readonly Observation[], lag = 0, { withSpearman = true }: { withSpearman?: boolean } = {}): CorrelationResult {
   const pairs = pairObservations(x, y, lag)
   const n = pairs.length
   const base = { lag, n, pairs }
@@ -166,8 +170,9 @@ export function correlate(x: readonly Observation[], y: readonly Observation[], 
   const xs = pairs.map((pair) => pair.x)
   const ys = pairs.map((pair) => pair.y)
   const r = pearson(xs, ys)
-  const rho = spearman(xs, ys)
-  if (r === null || rho === null) return { status: 'no-variation', ...base, ...empty }
+  if (r === null) return { status: 'no-variation', ...base, ...empty }
+  // Ranks vary exactly when the values do, so ρ exists whenever r does.
+  const rho = withSpearman ? spearman(xs, ys) : null
 
   // Each series' own day-to-day dependence, on its own dates among the pairs.
   const r1x = lag1Autocorrelation(pairs.map((pair) => ({ date: pair.date, value: pair.x })))
@@ -182,7 +187,7 @@ export function correlate(x: readonly Observation[], y: readonly Observation[], 
       nEffective,
       autocorrelation,
       pearson: withUncertainty(r, nEffective, false),
-      spearman: withUncertainty(rho, nEffective, true),
+      spearman: rho === null ? null : withUncertainty(rho, nEffective, true),
     }
   }
 
@@ -192,7 +197,7 @@ export function correlate(x: readonly Observation[], y: readonly Observation[], 
     nEffective,
     autocorrelation,
     pearson: withUncertainty(r, nEffective, false),
-    spearman: withUncertainty(rho, nEffective, true),
+    spearman: rho === null ? null : withUncertainty(rho, nEffective, true),
   }
 }
 

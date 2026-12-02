@@ -1,4 +1,4 @@
-import { parseTime24 } from '../logging/dateTimeInput'
+import { parseTime24, typeTime24 } from '../logging/dateTimeInput'
 import { messages } from '../i18n'
 
 import { DateDMYField } from './DateDMYField'
@@ -57,7 +57,7 @@ export function DateTime24Field({
           placeholder={t.fields.timePlaceholder}
           maxLength={5}
           value={time}
-          onChange={(event) => onTimeChange(event.target.value)}
+          onChange={(event) => onTimeChange(typeTime24(time, event.target.value))}
           aria-invalid={timeInvalid}
           className={`w-20 rounded-md border bg-white px-3 py-2 text-sm tabular-nums ${
             timeInvalid ? 'border-red-400' : 'border-slate-300'

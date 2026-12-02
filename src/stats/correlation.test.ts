@@ -144,3 +144,18 @@ describe('strength and multiple comparisons', () => {
     expect(benjaminiHochberg([0.04, 0.041])).toEqual([0.041, 0.041])
   })
 })
+
+describe('correlate without Spearman (all-relations ranking)', () => {
+  it('gives the same Pearson result, the same status and days, and no ρ', () => {
+    const x: Observation[] = Array.from({ length: 30 }, (_, i) => ({ date: addDays('2026-01-01', i), value: (i * 7) % 11 }))
+    const y: Observation[] = x.map((o, i) => ({ date: o.date, value: (o.value as number) * 2 + ((i * 3) % 5) }))
+    for (const lag of [0, 2]) {
+      const full = correlate(x, y, lag)
+      const quick = correlate(x, y, lag, { withSpearman: false })
+      expect(quick.spearman).toBeNull()
+      expect({ ...quick, spearman: full.spearman }).toEqual(full)
+    }
+    const flat: Observation[] = x.map((o) => ({ date: o.date, value: 4 }))
+    expect(correlate(x, flat, 0, { withSpearman: false }).status).toBe('no-variation')
+  })
+})

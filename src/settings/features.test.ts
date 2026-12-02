@@ -24,23 +24,23 @@ describe('feature switches (sharing plan S4)', () => {
     expect(getFeatures()).toEqual(ALL_FEATURES_ON)
   })
 
-  it('new people start with the CRM and voice logging on and the personal features off', () => {
+  it('new people are proposed every feature (owner decision 2026-12-01)', () => {
     expect(NEW_PERSON_FEATURES).toEqual({
       crm: true,
-      goals: false,
-      location: false,
-      screenTime: false,
-      ynab: false,
+      goals: true,
+      location: true,
+      screenTime: true,
+      ynab: true,
       voice: true,
       appOpens: true,
     })
   })
 
   it('saves on this device and is read back after a restart', () => {
-    setFeatures(NEW_PERSON_FEATURES)
+    setFeatures({ ...NEW_PERSON_FEATURES, goals: false, ynab: false })
     setFeatures({ goals: true })
     resetFeaturesCache()
-    expect(JSON.parse(localStorage.getItem(FEATURES_STORAGE_KEY) ?? '{}')).toEqual({ ...NEW_PERSON_FEATURES, goals: true })
+    expect(JSON.parse(localStorage.getItem(FEATURES_STORAGE_KEY) ?? '{}')).toEqual({ ...NEW_PERSON_FEATURES, ynab: false })
     expect(isFeatureOn('goals')).toBe(true)
     expect(isFeatureOn('ynab')).toBe(false)
   })

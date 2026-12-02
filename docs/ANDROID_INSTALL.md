@@ -49,7 +49,7 @@ data, and you can withdraw them at any time in Android's settings.
   contacts (names, addresses, birthdays, notes; not phone numbers or
   e-mail addresses), Android asks once for access to contacts.
 
-- **Microphone** (voice logging, on the Data Logging page): Android asks
+- **Microphone** (voice logging, on the Log page): Android asks
   once, the first time you tap **Log by voice**. Speech is turned into
   text on the phone by Android's offline speech recognition; the
   recording is not kept and nothing is sent anywhere. If the app says

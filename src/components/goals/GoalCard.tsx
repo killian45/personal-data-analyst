@@ -4,7 +4,7 @@ import type { Measure } from '../../analysis/measures'
 import { aggregate } from '../../dashboard/periods'
 import { baselineText, describeSuccess, formatMeasureValue, formatProgressValue, progressStatusText } from '../../goals/goalFormat'
 import { goalPeriod } from '../../goals/goalRange'
-import { baselineShare, goalProgress, goalTargets } from '../../goals/goals'
+import { baselineShare, goalProgress, goalTargets, REQUIREMENTS } from '../../goals/goals'
 import type { Goal } from '../../goals/goals'
 import { formatInTimezone } from '../../time/time'
 import { messages } from '../../i18n'
@@ -62,6 +62,12 @@ export function GoalCard({ goal, measures, today, onEdit, onDelete }: GoalCardPr
       </div>
 
       {goal.intention && <p className="break-words text-sm"><span className="font-medium">{c.intention}</span> {goal.intention}</p>}
+      {goal.requirements && (
+        <p className="text-sm">
+          <span className="font-medium">{c.requirements}</span>{' '}
+          {REQUIREMENTS.map((key) => `${t.goals.form.requirements[key].name} ${goal.requirements?.[key] ? t.goals.form.yes.toLowerCase() : t.goals.form.no.toLowerCase()}`).join(' · ')}
+        </p>
+      )}
 
       {!success ? (
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{c.measureGone}</p>

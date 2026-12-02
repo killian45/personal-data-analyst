@@ -86,10 +86,19 @@ export const SUCCESS_RULES: SuccessRule[] = ['mean-at-least', 'mean-at-most', 't
 /** What success means on one measure, without the measure. */
 export interface GoalTarget { rule: SuccessRule; target: number; share: number | null }
 
+/** The four requirements of what is tracked (user request 2026-12-01). */
+export const REQUIREMENTS = ['relevant', 'accessible', 'variable', 'distinct'] as const
+export type Requirement = (typeof REQUIREMENTS)[number]
+
 export interface Goal {
   id: string
   /** Why (asked since 2026-11-25; absent on older goals). */
   intention?: string
+  /**
+   * The user's yes/no answer to each requirement (asked since 2026-12-01;
+   * absent on older goals; older app versions ignore and keep it).
+   */
+  requirements?: Record<Requirement, boolean>
   title: string
   /** The user's own yes/no answer (asked since 2026-11-25; absent on older goals). */
   ambitiousRealistic?: boolean
@@ -118,15 +127,21 @@ export interface Goal {
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 
+/** The form field a goal check failed on (in the order of the form). */
+export type GoalField =
+  | 'intention' | 'requirements' | 'title' | 'ambitiousRealistic' | 'dates' | 'order' | 'kind'
+  | 'progressMeasure' | 'progressRule' | 'progressTarget' | 'progressShare'
+  | 'successMeasure' | 'rule' | 'target' | 'share'
+
 /**
- * A goal check that failed on a field the form explains more precisely
- * (target format, which date). The form reads `field`, never the wording,
- * so the messages can be translated.
+ * A goal check that failed on a field of the form. The form reads
+ * `field` (which step to show, precise target and date messages), never
+ * the wording, so the messages can be translated.
  */
 export class GoalFieldError extends Error {
-  readonly field: 'target' | 'progressTarget' | 'dates'
+  readonly field: GoalField
 
-  constructor(field: 'target' | 'progressTarget' | 'dates', message: string) {
+  constructor(field: GoalField, message: string) {
     super(message)
     this.name = 'GoalFieldError'
     this.field = field
@@ -142,42 +157,52 @@ export function validateGoal(goal: Goal, { complete = false } = {}): void {
   if (typeof goal.id !== 'string' || goal.id === '') throw new Error('missing id')
   const { intention } = goal
   if (intention === undefined ? complete : typeof intention !== 'string' || intention.trim() === '' || intention.length > 500) {
-    throw new Error(messages().goalText.enterIntention)
+    throw new GoalFieldError('intention', messages().goalText.enterIntention)
   }
-  if (typeof goal.title !== 'string' || goal.title.trim() === '' || goal.title.length > 500) throw new Error(messages().goalText.describe)
+  const { requirements } = goal
+  if (requirements === undefined ? complete : !isRequirements(requirements)) {
+    throw new GoalFieldError('requirements', messages().goalText.answerRequirements)
+  }
+  if (typeof goal.title !== 'string' || goal.title.trim() === '' || goal.title.length > 500) throw new GoalFieldError('title', messages().goalText.describe)
   if (goal.ambitiousRealistic === undefined ? complete : typeof goal.ambitiousRealistic !== 'boolean') {
-    throw new Error(messages().goalText.chooseAmbitiousRealistic)
+    throw new GoalFieldError('ambitiousRealistic', messages().goalText.chooseAmbitiousRealistic)
   }
   for (const rating of [goal.ambition, goal.realism]) {
     if (rating !== undefined && (!Number.isInteger(rating) || rating < 1 || rating > 10)) throw new Error('invalid rating')
   }
   if (!ISO.test(goal.startUtc) || !ISO.test(goal.endUtc)) throw new GoalFieldError('dates', messages().goalText.enterDates)
-  if (goal.endUtc <= goal.startUtc) throw new Error(messages().goalText.finishAfterStart)
-  if (!GOAL_KINDS.includes(goal.kind) || (complete && goal.kind === 'other')) throw new Error(messages().goalText.chooseKind)
-  if (typeof goal.progressMeasure !== 'string' || goal.progressMeasure === '') throw new Error(messages().goalText.chooseProgress)
+  if (goal.endUtc <= goal.startUtc) throw new GoalFieldError('order', messages().goalText.finishAfterStart)
+  if (!GOAL_KINDS.includes(goal.kind) || (complete && goal.kind === 'other')) throw new GoalFieldError('kind', messages().goalText.chooseKind)
+  if (typeof goal.progressMeasure !== 'string' || goal.progressMeasure === '') throw new GoalFieldError('progressMeasure', messages().goalText.chooseProgress)
   if (goal.progressTarget === undefined) {
-    if (complete && goal.kind === 'outcome') throw new Error(messages().goalText.chooseProgressRule)
+    if (complete && goal.kind === 'outcome') throw new GoalFieldError('progressRule', messages().goalText.chooseProgressRule)
   } else {
     validateTarget(goal.progressTarget, 'progressTarget')
   }
   const success = goal.success
-  if (!success || typeof success.measure !== 'string' || success.measure === '') throw new Error(messages().goalText.chooseSuccess)
+  if (!success || typeof success.measure !== 'string' || success.measure === '') throw new GoalFieldError('successMeasure', messages().goalText.chooseSuccess)
   validateTarget(success, 'target')
   if (typeof goal.timezone !== 'string' || goal.timezone === '') throw new Error('missing timezone')
   if (!ISO.test(goal.createdAt) || !ISO.test(goal.updatedAt)) throw new Error('invalid times')
 }
 
+function isRequirements(value: unknown): value is Record<Requirement, boolean> {
+  if (typeof value !== 'object' || value === null) return false
+  const answers = value as Record<string, unknown>
+  return REQUIREMENTS.every((key) => typeof answers[key] === 'boolean')
+}
+
 function validateTarget(target: GoalTarget, field: 'target' | 'progressTarget'): void {
   const t = messages().goalText
   if (typeof target !== 'object' || target === null || !SUCCESS_RULES.includes(target.rule)) {
-    throw new Error(field === 'target' ? t.chooseRule : t.chooseProgressRule)
+    throw new GoalFieldError(field === 'target' ? 'rule' : 'progressRule', field === 'target' ? t.chooseRule : t.chooseProgressRule)
   }
   if (typeof target.target !== 'number' || !Number.isFinite(target.target)) {
     throw new GoalFieldError(field, field === 'target' ? t.enterTarget : t.enterProgressTarget)
   }
   const needsShare = target.rule.startsWith('days-')
   if (needsShare ? !(typeof target.share === 'number' && target.share > 0 && target.share <= 100) : target.share !== null) {
-    throw new Error(t.enterShare)
+    throw new GoalFieldError(field === 'target' ? 'share' : 'progressShare', t.enterShare)
   }
 }
 

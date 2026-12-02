@@ -1,8 +1,9 @@
 import type { DashboardData } from '../dashboard/loadDashboardData'
 import { formulaDaily } from '../formulas/display'
+import { measuresUsed, parseFormula } from '../formulas/parser'
 import { messages } from '../i18n'
 import { isFeatureOn } from '../settings/features'
-import { habitDailyObservations, sleepObservations } from '../dashboard/observations'
+import { habitDailyObservations, labelDailyCounts, sleepObservations } from '../dashboard/observations'
 import { awayFromSeries, HOME_PLACE_KEY, listPlaces, locationSeries, timeInSeries } from '../location/dailyLocation'
 import { placeLabel } from '../location/places'
 import { screenTimeObservations } from '../screenTime/dailyScreenTime'
@@ -18,6 +19,9 @@ import { spendingSummary } from '../ynab/ynabDaily'
  * Dates: habits, screen time and location use their own day; sleep uses
  * the night date (§7.2: the evening the night starts). So "X on day d vs
  * sleep on day d" means "X that day vs the night starting that evening".
+ *
+ * Label habits: one measure per label, the times it was chosen each day
+ * (see labelDailyCounts). Text habits have no measure.
  *
  * Location places: "time in" for Home, named places and places visited on
  * at least 3 days (others have too few days to compare), and "time away
@@ -37,9 +41,26 @@ export interface Measure {
   /** "night" for sleep measures (dated by the evening), else "day". */
   per: 'night' | 'day'
   daily: Observation[]
+  /** For a formula: the ids of the measures it is made from. */
+  uses?: string[]
 }
 
 const MIN_PLACE_DAYS = 3
+
+export const LABEL_MEASURE_PREFIX = 'label:'
+
+/**
+ * Id of one label of a label habit: "label:<habit id>:<label>", the label
+ * written in base64url so that any text (accents, apostrophes) fits the
+ * characters formulas accept. Renaming a label gives a new id, so a formula
+ * using the old one says its measure no longer exists (never a wrong label).
+ */
+export function labelMeasureId(habitId: string, label: string): string {
+  let binary = ''
+  for (const byte of new TextEncoder().encode(label)) binary += String.fromCharCode(byte)
+  const key = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return `${LABEL_MEASURE_PREFIX}${habitId}:${key}`
+}
 
 /**
  * All measures; with `formulas`, the user's formulas are added last
@@ -61,7 +82,22 @@ export function buildMeasures(
   sleepMeasure('wakeTime', messages().measures.wakeTime, 'clock', sleep.wakeTime)
 
   for (const habit of data.habits) {
-    if (habit.type === 'label' || habit.type === 'text') continue
+    if (habit.type === 'text') continue
+    if (habit.type === 'label') {
+      // One measure per label: how many times it was chosen that day.
+      for (const { label, daily } of labelDailyCounts(habit, data.entries.filter((entry) => entry.habitId === habit.id), data.displayTimezone)) {
+        measures.push({
+          id: labelMeasureId(habit.id, label),
+          label: messages().measures.labelChosen(habit.name, label),
+          group: messages().measures.groups.habits,
+          kind: 'number',
+          unit: null,
+          per: 'day',
+          daily,
+        })
+      }
+      continue
+    }
     measures.push({
       id: `habit:${habit.id}`,
       label: habit.name,
@@ -124,6 +160,7 @@ export function buildMeasures(
       unit: formula.display === 'number' ? formula.unit : null,
       per: 'day',
       daily: series.daily,
+      uses: measuresUsed(parseFormula(formula.expression)),
     })
   }
 

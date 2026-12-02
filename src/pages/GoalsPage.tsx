@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 import type { Measure } from '../analysis/measures'
 import { GoalCard } from '../components/goals/GoalCard'
 import { GoalForm } from '../components/goals/GoalForm'
-import { GoalPreparation } from '../components/goals/GoalPreparation'
 import { GoalsChat } from '../components/goals/GoalsChat'
 import { ProfileForm } from '../components/goals/ProfileForm'
 import { PageHeading } from '../components/layout/PageHeading'
 import { loadDashboardData } from '../dashboard/loadDashboardData'
+import { createHabit } from '../database/habits'
 import { buildGoalMeasures, withoutUnusedCategories } from '../goals/goalMeasures'
 import { goalPeriod } from '../goals/goalRange'
 import { goalProgress } from '../goals/goals'
@@ -25,13 +25,16 @@ function localToday(): string {
   return formatInTimezone(new Date().toISOString(), getDeviceTimezone(), 'yyyy-MM-dd')
 }
 
-/** Goals (docs/GOALS_PLAN.md): the AI profile, goals and their progress, and the chat with the local AI (computer only). */
-export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number }) {
+/**
+ * Goals (docs/GOALS_PLAN.md): the AI profile, goals and their progress, and the chat with the local AI (computer only).
+ * `onHabitsChanged` tells the app that a habit was created from the goal form.
+ */
+export default function GoalsPage({ dataVersion = 0, onHabitsChanged }: { dataVersion?: number; onHabitsChanged?: () => void }) {
   const t = messages().goals
   const [measures, setMeasures] = useState<Measure[] | null>(null)
   const [goals, setGoals] = useState<Goal[]>([])
   const [profile, setProfile] = useState<GoalsProfile | null>(null)
-  const [view, setView] = useState<{ kind: 'list' } | { kind: 'profile' } | { kind: 'prepare' } | { kind: 'goal'; goal: Goal | null }>({ kind: 'list' })
+  const [view, setView] = useState<{ kind: 'list' } | { kind: 'profile' } | { kind: 'goal'; goal: Goal | null }>({ kind: 'list' })
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [today] = useState(localToday)
@@ -77,13 +80,18 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
             setStatus(t.profileSaved)
           }}
         />
-      ) : view.kind === 'prepare' ? (
-        <GoalPreparation onReady={() => setView({ kind: 'goal', goal: null })} onCancel={() => setView({ kind: 'list' })} />
       ) : view.kind === 'goal' ? (
         <GoalForm
           measures={measures}
           goal={view.goal}
           onCancel={() => setView({ kind: 'list' })}
+          onCreateHabit={async (input) => {
+            const habit = await createHabit(input)
+            // The new habit must be in the menus before the form chooses it.
+            setMeasures(buildGoalMeasures(await loadDashboardData(), localToday()))
+            onHabitsChanged?.()
+            return `habit:${habit.id}`
+          }}
           onSave={async (goal) => {
             setGoals(await saveGoal(goal))
             setView({ kind: 'list' })
@@ -93,7 +101,7 @@ export default function GoalsPage({ dataVersion = 0 }: { dataVersion?: number })
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => { setStatus(''); setView({ kind: 'prepare' }) }} className={primary}>{t.addGoal}</button>
+            <button type="button" onClick={() => { setStatus(''); setView({ kind: 'goal', goal: null }) }} className={primary}>{t.addGoal}</button>
             <button type="button" onClick={() => { setStatus(''); setView({ kind: 'profile' }) }} className={secondary}>{t.setUpAi}</button>
           </div>
           {sorted.length === 0 ? (

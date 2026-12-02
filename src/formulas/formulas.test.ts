@@ -93,3 +93,15 @@ describe('validation and storage', () => {
     expect(await deleteFormula('f_abc12345')).toHaveLength(MAX_FORMULAS - 1)
   })
 })
+
+describe('formulas with a label of a label habit', () => {
+  it('turns the label measure name into its id and back, and the stored text is valid', async () => {
+    const { labelMeasureId } = await import('../analysis/measures')
+    const { parseFormula } = await import('./parser')
+    const measures = [{ id: labelMeasureId('h1', 'Très stressé'), label: 'Feeling: Très stressé (times a day)' }]
+    const stored = fromEditorText('[Feeling: Très stressé (times a day)] * 2', measures)
+    expect(stored).toBe(`{${measures[0].id}} * 2`)
+    expect(() => parseFormula(stored)).not.toThrow()
+    expect(toEditorText(stored, measures)).toBe('[Feeling: Très stressé (times a day)] * 2')
+  })
+})

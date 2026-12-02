@@ -70,6 +70,17 @@ describe('DeviceHealthConnectImportPanel', () => {
     expect(await screen.findByText('Nothing new to import.')).toBeInTheDocument()
   })
 
+  it('offers logging a night by hand beside the import', async () => {
+    const onImported = vi.fn()
+    render(<DeviceHealthConnectImportPanel controller={null} syncConfigured={false} onImported={onImported} />)
+    expect(screen.getByRole('heading', { name: 'Or log a night by hand' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Log sleep' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save sleep' }))
+    expect(await screen.findByText(/^Saved: .* \(8 h 00 min in bed\)\.$/)).toBeInTheDocument()
+    expect(await db.sleepSessions.count()).toBe(1)
+    expect(onImported).toHaveBeenCalled()
+  })
+
   it('explains a refused permission and reads nothing', async () => {
     plugin.permission = { sleep: false, history: null }
     render(<DeviceHealthConnectImportPanel controller={null} syncConfigured={false} onImported={vi.fn()} />)

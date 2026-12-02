@@ -19,27 +19,27 @@ const wasWere = (count: number) => plural(count, { one: 'was', other: 'were' })
 export const en = {
   app: {
     name: 'Personal Data Analyst',
-    tagline: 'Private, offline-first personal data tracking.',
-    footer: 'Personal Data Analyst · Local storage · Offline-first',
+    tagline: 'Log your habits and sleep, see how they change and what affects them. Your data stays private.',
+    footer: 'Personal Data Analyst · Your data is stored on this device · Works without internet',
     mainNavigation: 'Main navigation',
     closeMessage: 'Close message',
     nav: {
-      log: 'Personal Data Log',
+      log: 'History',
       crm: 'CRM',
       dashboard: 'Dashboard',
       analysis: 'Analysis',
       goals: 'Goals',
-      logging: 'Data Logging',
+      logging: 'Log',
       data: 'Settings & Data',
     },
     pages: {
-      logging: { title: 'Data Logging', description: 'Create and manage the habits and measurements you want to track.' },
+      logging: { title: 'Log', description: 'Log your habits and sleep here, and create the habits you want to track.' },
       dashboard: { title: 'Dashboard', description: 'Your sleep and habits over time, with statistics.' },
       analysis: {
         title: 'Analysis',
         description: 'Do two of your measures move together? Correlations with a delay, explained in words.',
       },
-      log: { title: 'Personal Data Log', description: 'Search, review, sort and edit your recorded data.' },
+      log: { title: 'History', description: 'Everything you have logged: search, sort, edit or delete entries.' },
     },
     loading: {
       dashboard: 'Loading dashboard...',
@@ -63,11 +63,12 @@ export const en = {
 
   habitList: {
     title: 'Your habits',
+    newHabit: '＋ Create a habit',
     total: (count: number) => plural(count, { one: `${count} total habit`, other: `${count} total habits` }),
     showActive: 'Show active',
     showArchived: 'Show archived',
     noArchived: 'No archived habits.',
-    noHabits: 'No habits yet. Create your first habit using the form.',
+    noHabits: 'No habits yet. Create your first one in the "Create a habit" form, for example "Water" (a number, in ml) or "Meditated" (a checkbox).',
     orderSaved: 'Habit order saved.',
     orderFailed: 'Could not save habit order.',
     targetNotNumber: 'The target must be a number, for example 2.5 or 2,5.',
@@ -123,6 +124,10 @@ export const en = {
     processing: 'Processing...',
     stopAndSave: 'Stop and save',
     cancelTimer: 'Cancel timer',
+    confirmDelete: 'Confirm delete',
+    keepHabit: 'Keep it',
+    confirmCancelTimer: 'Yes, cancel the timer',
+    keepRunning: 'Keep it running',
     noActiveStopwatch: 'No active stopwatch.',
     starting: 'Starting...',
     startStopwatch: 'Start stopwatch',
@@ -317,7 +322,11 @@ export const en = {
     saved: (bedtime: string, wake: string, duration: string) => `Saved: ${bedtime} → ${wake} (${duration} in bed).`,
     saveFailed: 'Could not save the sleep session.',
     title: 'Sleep',
-    intro: 'Log when you went to bed and woke up. Automatic import from Health Connect will come later.',
+    intro: 'Log when you went to bed and woke up.',
+    byHandTitle: 'Or log a night by hand',
+    byHandIntro: 'For a night Health Connect did not record.',
+    moveUp: 'Move Sleep up',
+    moveDown: 'Move Sleep down',
     logSleep: 'Log sleep',
     bedtime: 'Bedtime',
     wakeTime: 'Wake time',
@@ -372,7 +381,7 @@ export const en = {
     deleted: (description: string) => `Deleted: ${description}.`,
     undo: 'Undo',
     dismiss: 'Dismiss',
-    noEntries: 'No entries yet. Log your first entry in Data Logging.',
+    noEntries: 'No entries yet. Log your first entry on the Log page.',
     searchAndFilters: 'Search and filters',
     search: 'Search',
     searchPlaceholder: 'Habit, value or comment',
@@ -448,9 +457,9 @@ export const en = {
     groupBy: 'Group by',
     rangeSummary: (range: string, timezone: string) =>
       `${range} · times in ${timezone}. Statistics use one value per night or day; missing days are never counted as zero.`,
-    nothingYet: 'Nothing to show yet. Log sleep or create habits in Data Logging.',
+    nothingYet: 'Nothing to show yet. Log sleep or create habits on the Log page.',
     allHidden: 'All panels are hidden. Use "Show or hide panels" above to show them again.',
-    noActiveHabits: 'No active habits. Create habits in Data Logging.',
+    noActiveHabits: 'No active habits. Create habits on the Log page.',
     aiSummary: 'AI summary',
     habitFallback: 'Habit',
 
@@ -553,7 +562,7 @@ export const en = {
         `Based on ${nights(nightCount)} from ${plural(sessionCount, { one: `${sessionCount} sleep session`, other: `${sessionCount} sleep sessions` })}` +
         (methods ? ` (sleep duration: ${methods})` : '') +
         '. Naps are excluded and counted separately.',
-      empty: 'No nights recorded in this range. Log sleep in Data Logging.',
+      empty: 'No nights recorded in this range. Log sleep on the Log page.',
       timeInBedDescription: 'Average time between going to bed and getting up',
       timeInBedLabel: 'Time in bed (mean)',
       napsDescription: 'Short daytime sleep, not counted in the nights',
@@ -797,6 +806,24 @@ export const en = {
     openPair: (x: string, y: string) => `Open ${x} and ${y}`,
     tooLittleToTell: 'too little to tell',
     noVariation: 'no variation',
+    statsDetails: 'Statistical details',
+    delayPlain: (maxDays: number) => `Does the second measure follow the first a few days later? This compares them with a delay of 0 to ${maxDays} days.`,
+    showDelayTable: 'Show the comparison for each delay',
+    rankTitle: 'All relations, strongest first',
+    rankIntro:
+      'Compares every pair of your measures on the same day, over the days chosen above, and lists them from the strongest relation to the weakest. Among many pairs some look strong by pure chance: an adjusted p below 0.05 means a pair is unlikely to be chance alone. A relation does not show that one causes the other.',
+    rankButton: 'Rank all relations',
+    rankIncludeLinked: 'Include pairs linked by how they are measured (for example sleep duration and bedtime, time at home and time away, a formula and its measures)',
+    rankSummary: (pairs: number, ranked: number, linkedLeftOut: number) =>
+      `${plural(pairs, { one: `${pairs} pair compared`, other: `${pairs} pairs compared` })}; ${plural(ranked, { one: `${ranked} has`, other: `${ranked} have` })} at least 10 shared days and ${plural(ranked, { one: 'is', other: 'are' })} ranked below.` +
+      (linkedLeftOut > 0 ? ` ${plural(linkedLeftOut, { one: `${linkedLeftOut} pair linked by how it is measured was`, other: `${linkedLeftOut} pairs linked by how they are measured were` })} left out.` : ''),
+    rankNone: 'No pair has at least 10 days with both values yet. Keep recording, or choose a longer period above.',
+    rankBusy: 'Comparing every pair…',
+    rankColumn: 'Rank',
+    direction: 'Direction',
+    together: 'rise together',
+    opposite: 'one rises, the other falls',
+    showMore: (count: number) => `Show ${count} more`,
   },
 
   formulas: {
@@ -895,23 +922,12 @@ export const en = {
       daysOf: (elapsed: number, total: number) => `${elapsed} of ${total}`,
       withData: (count: number) => `${count} with data`,
       intention: 'Intention:',
+      requirements: 'Worth tracking:',
       ambitiousRealistic: 'Ambitious yet realistic',
       notAnswered: 'Not answered',
       atThisPace: (value: string) => `At this pace: ${value} by the finish`,
       progress: (measure: string | null) =>
         `Progress: ${measure ?? 'measure no longer available'}. Days without data are not counted as 0.`,
-    },
-
-    prepare: {
-      title: 'Before you add a goal',
-      intro: 'Think your goal through first. You should already have written down, on paper or on a screen:',
-      steps: [
-        'Your intention.',
-        'A SMART goal made from it: Specific, Measurable, Ambitious but Realistic, and Time-bound. You can look up on the internet how to do that.',
-        'Whether it is a process or an outcome goal. For example: reading 10 pages per day (process) or reading a total of 200 pages (outcome).',
-        'The metric that will track the progress and/or the success of your goal. For example: study time can give an idea of the progress, and grades determine the success.',
-      ],
-      ready: 'I have written this down: continue',
     },
 
     form: {
@@ -946,6 +962,65 @@ export const en = {
       timesIn: (zone: string) => `Times in ${zone}.`,
       save: 'Save the goal',
       add: 'Add the goal',
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
+      next: 'Next',
+      back: 'Back',
+      steps: {
+        intention: {
+          title: 'Your intention',
+          help: 'Start with why. Your intention is what you want to change in your life and why it matters to you. For example: "Have more energy during the day".',
+        },
+        requirements: {
+          title: 'Is it worth tracking?',
+          help: 'Before choosing what to track, check that what you will observe meets these four requirements. If an answer is "no", think about tracking something else: the examples show how.',
+        },
+        goal: {
+          title: 'Your SMART goal',
+          help: 'Turn your intention into a SMART goal: Specific (exactly what you will do), Measurable (a number the app can follow), Ambitious but Realistic, and Time-bound (you give it dates in the next step). For example: "Read 10 pages every day" rather than "Read more".',
+        },
+        period: {
+          title: 'Time period',
+          help: 'When does the goal start and finish? The app follows your progress between these two moments.',
+        },
+        kind: {
+          title: 'Kind of goal',
+          help: 'A process goal is about something you do regularly, for example reading 10 pages per day. An outcome goal is about a result, for example reading a total of 200 pages, or passing an exam.',
+        },
+        progress: {
+          title: 'Tracking your progress',
+          helpProcess: 'Choose the measure that shows you are doing it, for example a habit you log on the Log page. If it does not exist yet, create it here.',
+          helpOutcome: 'Choose the measure that shows you are moving towards the result (for example study time before an exam), then the target that means you are progressing well. If the habit does not exist yet, create it here.',
+        },
+        success: {
+          title: 'What success means',
+          helpProcess: (measure: string) => `Choose the target on "${measure}" that means the goal is reached.`,
+          helpOutcome: 'Choose the measure that decides whether the goal is reached (for example your grades), then its target. If the habit does not exist yet, create it here.',
+        },
+      },
+      requirements: {
+        relevant: {
+          name: 'Relevant',
+          question: 'Does knowing more about this really give insight into what I care about?',
+          example: 'For example: just tracking your heart rate probably won\'t make you run more, but noting each time why you ran will help you understand what makes you run more.',
+        },
+        accessible: {
+          name: 'Accessible',
+          question: 'Can I collect these observations easily, without special instruments or lab tests?',
+          example: 'For example: measuring body composition needs special scales, whereas tracking your weight only needs ordinary bathroom scales.',
+        },
+        variable: {
+          name: 'Variable',
+          question: 'Can I expect it to change over hours, days or weeks?',
+          example: 'For example: you can\'t change somebody else, but you can change how you react.',
+        },
+        distinct: {
+          name: 'Distinct',
+          question: 'Does it stand out clearly enough that I can tell when it happens or how intense it is?',
+          example: 'For example: headaches are hard to score, but you can track the pain medication you take instead.',
+        },
+      },
+      newHabit: 'Create a new habit',
+      habitCreated: (name: string) => `Habit "${name}" created and chosen. You log it on the Log page.`,
     },
 
     profile: {
@@ -1125,6 +1200,7 @@ export const en = {
   settings: {
     title: 'Settings & Data',
     description: 'Display preferences, backups and the data stored on this device.',
+    internet: 'Everything works without internet, except syncing between your devices, importing from YNAB and opening a place on the online map.',
     loadingSync: 'Loading sync…',
     saving: 'Saving...',
     groups: {
@@ -1146,7 +1222,7 @@ export const en = {
       fixed: { label: 'Always one timezone', help: 'Everything is shown in the timezone you choose below.' },
       title: 'Display timezone',
       intro:
-        'Choose how dates and times are shown in the Personal Data Log and on running stopwatches. Your entries always keep the timezone in which they were recorded.',
+        'Choose how dates and times are shown in History and on running stopwatches. Your entries always keep the timezone in which they were recorded.',
       showTimesIn: 'Show times in',
       fixedHelp: 'For example Europe/Paris.',
       save: 'Save display timezone',
@@ -1235,8 +1311,8 @@ export const en = {
       'Uses your own free Supabase project; everything is encrypted on this device before it is sent. You can also do this later in Settings & Data → Sync.',
     tourTitle: 'A one-minute tour',
     tour: [
-      { title: 'Data Logging', text: 'Create habits (numbers, checkboxes, stopwatches, categories or text) and log them in one tap. Sleep is logged here too.' },
-      { title: 'Personal Data Log', text: 'Every entry in one searchable table, where you can edit or delete it (deleted items can be restored).' },
+      { title: 'Log', text: 'Create habits (numbers, checkboxes, stopwatches, categories or text) and log them in one tap. Sleep is logged here too.' },
+      { title: 'History', text: 'Every entry in one searchable table, where you can edit or delete it (deleted items can be restored).' },
       { title: 'Dashboard and Analysis', text: 'Charts and statistics over 7, 30 or 90 days, and whether two of your measures move together.' },
       { title: 'Settings & Data', text: 'Language, timezone, imports, exports and backups. Your data lives on this device: download a backup regularly.' },
     ] as readonly { title: string; text: string }[],
@@ -2012,6 +2088,7 @@ export const en = {
       money: 'Money',
       formulas: 'My formulas',
     },
+    labelChosen: (habit: string, label: string) => `${habit}: ${label} (times a day)`,
     sleepDuration: 'Sleep duration',
     timeInBed: 'Time in bed',
     bedtime: 'Bedtime',
@@ -2149,6 +2226,7 @@ export const en = {
     describe: 'Describe the goal (up to 500 characters).',
     enterIntention: 'Write your intention (up to 500 characters).',
     chooseAmbitiousRealistic: 'Choose whether the goal is ambitious yet realistic (yes or no).',
+    answerRequirements: 'Answer the four questions (yes or no).',
     chooseKind: 'Choose whether the goal is a process or an outcome.',
     chooseProgress: 'Choose the progress measure.',
     chooseSuccess: 'Choose the outcome measure.',
@@ -2675,6 +2753,7 @@ export const en = {
       atThisPace: (value: string) => `At this pace: ${value} by the finish.`,
       noData: 'No data yet.',
       ambitiousRealistic: (yes: boolean) => `The person judges this goal ambitious yet realistic: ${yes ? 'yes' : 'no'}.`,
+      requirements: (answers: string) => `What is tracked, as the person judges it: ${answers}.`,
       allTime: (since: string, reached: string) => `All your data before the start (since ${since}): ${reached}`,
       allTimeDone: (measure: string, share: number, n: number, units: string) => `${measure} was done on ${share} % of ${units} (${n} ${units} with data).`,
       allTimeLevel: (measure: string, atMost: boolean, level: string, share: number, n: number, units: string, mean: string, unit: string) =>

@@ -6,6 +6,8 @@ import {
   parseDateDMY,
   parseTime24,
   splitLocalDateTime,
+  typeDateDMY,
+  typeTime24,
 } from './dateTimeInput'
 
 describe('parseTime24', () => {
@@ -79,5 +81,90 @@ describe('combineDateAndTime', () => {
 describe('splitLocalDateTime', () => {
   it('splits into dd/mm/yyyy and HH:mm, dropping seconds', () => {
     expect(splitLocalDateTime('2026-11-09T08:05:30')).toEqual({ date: '09/11/2026', time: '08:05' })
+  })
+})
+
+/** Types `keys` one at a time, as a phone keyboard does. */
+function typeKeys(format: (previous: string, next: string) => string, keys: string, start = ''): string {
+  let text = start
+  for (const key of keys) text = format(text, text + key)
+  return text
+}
+
+describe('typeDateDMY (separators written while typing)', () => {
+  it('writes "/" after the day and the month, digits only', () => {
+    expect(typeKeys(typeDateDMY, '0')).toBe('0')
+    expect(typeKeys(typeDateDMY, '09')).toBe('09/')
+    expect(typeKeys(typeDateDMY, '0911')).toBe('09/11/')
+    expect(typeKeys(typeDateDMY, '09112026')).toBe('09/11/2026')
+    expect(parseDateDMY(typeKeys(typeDateDMY, '09112026'))).toBe('2026-11-09')
+  })
+
+  it('writes the 0 when the first digit cannot start a two-digit day or month', () => {
+    expect(typeKeys(typeDateDMY, '9')).toBe('09/')
+    expect(typeKeys(typeDateDMY, '95')).toBe('09/05/')
+    expect(typeKeys(typeDateDMY, '31')).toBe('31/')
+    expect(typeKeys(typeDateDMY, '1012')).toBe('10/12/')
+  })
+
+  it('still accepts separators typed by hand, written as "/"', () => {
+    expect(typeKeys(typeDateDMY, '9/11/2026')).toBe('09/11/2026')
+    expect(parseDateDMY(typeKeys(typeDateDMY, '1/2/2026'))).toBe('2026-02-01')
+    expect(typeKeys(typeDateDMY, '09.11.2026')).toBe('09/11/2026')
+    expect(typeKeys(typeDateDMY, '09-11-2026')).toBe('09/11/2026')
+    expect(typeKeys(typeDateDMY, '/')).toBe('')
+  })
+
+  it('stops at four year digits; text with letters is left as typed (the field then shows its error)', () => {
+    expect(typeKeys(typeDateDMY, '091120267')).toBe('09/11/2026')
+    expect(typeDateDMY('', '9 Nov 2026')).toBe('9 Nov 2026')
+    expect(parseDateDMY(typeDateDMY('', '9 Nov 2026'))).toBeNull()
+  })
+
+  it('never changes a deletion, so "/" can be removed', () => {
+    expect(typeDateDMY('09/', '09')).toBe('09')
+    expect(typeDateDMY('09/11/2026', '09/1/2026')).toBe('09/1/2026')
+    expect(typeDateDMY('09', '')).toBe('')
+    // Typing again after deleting the separator writes it back.
+    expect(typeDateDMY('09', '091')).toBe('09/1')
+  })
+
+  it('a pasted date is written with "/"', () => {
+    expect(typeDateDMY('', '09.11.2026')).toBe('09/11/2026')
+    expect(typeDateDMY('', '09112026')).toBe('09/11/2026')
+  })
+})
+
+describe('typeTime24 (separator written while typing)', () => {
+  it('writes ":" after the hours, digits only', () => {
+    expect(typeKeys(typeTime24, '1')).toBe('1')
+    expect(typeKeys(typeTime24, '14')).toBe('14:')
+    expect(typeKeys(typeTime24, '1430')).toBe('14:30')
+    expect(typeKeys(typeTime24, '14305')).toBe('14:30')
+    expect(parseTime24(typeKeys(typeTime24, '0805'))).toBe('08:05')
+  })
+
+  it('writes the 0 when the first digit cannot start a two-digit hour', () => {
+    expect(typeKeys(typeTime24, '7')).toBe('07:')
+    expect(typeKeys(typeTime24, '745')).toBe('07:45')
+    expect(typeKeys(typeTime24, '2')).toBe('2')
+    expect(typeKeys(typeTime24, '23')).toBe('23:')
+  })
+
+  it('still accepts separators typed by hand', () => {
+    expect(typeKeys(typeTime24, '8:05')).toBe('08:05')
+    expect(parseTime24(typeKeys(typeTime24, '1:05'))).toBe('01:05')
+    expect(typeKeys(typeTime24, '14h30')).toBe('14:30')
+    expect(typeKeys(typeTime24, '14.30')).toBe('14:30')
+  })
+
+  it('leaves a 12-hour time as typed, so it is refused, never read as another time', () => {
+    expect(typeTime24('', '2:30 PM')).toBe('2:30 PM')
+    expect(parseTime24(typeTime24('', '2:30 PM'))).toBeNull()
+  })
+
+  it('never changes a deletion', () => {
+    expect(typeTime24('14:', '14')).toBe('14')
+    expect(typeTime24('14:30', '14:3')).toBe('14:3')
   })
 })

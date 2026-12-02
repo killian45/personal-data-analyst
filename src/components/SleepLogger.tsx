@@ -17,6 +17,12 @@ import { TimezoneField } from './TimezoneField'
 interface SleepLoggerProps {
   /** Saves the session. Rejects with an Error whose message is shown. */
   onCreateSleep: (input: ManualSleepInput) => Promise<unknown>
+  /**
+   * "card": a card among the habits on the Log page (with ↑ ↓ when `move`
+   * is given). "plain": inside another panel (Health Connect sleep import).
+   */
+  variant?: 'card' | 'plain'
+  move?: { onUp: () => void; onDown: () => void; canUp: boolean; canDown: boolean }
 }
 
 /** Yesterday 23:00 → today 07:00 in the device timezone. */
@@ -35,10 +41,10 @@ function lastNightDefaults(): Pick<SleepForm, 'startDate' | 'startTime' | 'endDa
 }
 
 /**
- * "Log sleep": enter a bedtime and a wake time by hand, until automatic
- * imports are available. Saved as a manual sleep session.
+ * "Log sleep": enter a bedtime and a wake time by hand. Saved as a manual
+ * sleep session.
  */
-export function SleepLogger({ onCreateSleep }: SleepLoggerProps) {
+export function SleepLogger({ onCreateSleep, variant = 'card', move }: SleepLoggerProps) {
   const t = messages()
   const id = useId()
 
@@ -115,13 +121,18 @@ export function SleepLogger({ onCreateSleep }: SleepLoggerProps) {
     }
   }
 
-  return (
-    <section className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+  const moveButton = 'rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30'
+  const body = (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t.sleepLogger.title}</h2>
+          {variant === 'card' ? (
+            <h3 className="font-medium">{t.sleepLogger.title}</h3>
+          ) : (
+            <h4 className="font-medium">{t.sleepLogger.byHandTitle}</h4>
+          )}
           <p className="mt-1 text-sm text-slate-500">
-            {t.sleepLogger.intro}
+            {variant === 'card' ? t.sleepLogger.intro : t.sleepLogger.byHandIntro}
           </p>
         </div>
 
@@ -220,6 +231,26 @@ export function SleepLogger({ onCreateSleep }: SleepLoggerProps) {
           </div>
         </form>
       )}
-    </section>
+    </>
+  )
+
+  if (variant === 'plain') return <div className="mt-4 border-t border-slate-200 pt-4">{body}</div>
+
+  return (
+    <article className="rounded-lg border border-slate-200 p-4" aria-label={t.sleepLogger.title}>
+      <div className="flex items-start gap-3">
+        {move && (
+          <div className="flex shrink-0 flex-col items-center gap-1">
+            <button type="button" onClick={move.onUp} disabled={!move.canUp} aria-label={t.sleepLogger.moveUp} className={moveButton}>
+              ↑
+            </button>
+            <button type="button" onClick={move.onDown} disabled={!move.canDown} aria-label={t.sleepLogger.moveDown} className={moveButton}>
+              ↓
+            </button>
+          </div>
+        )}
+        <div className="min-w-0 flex-1">{body}</div>
+      </div>
+    </article>
   )
 }

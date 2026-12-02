@@ -83,6 +83,9 @@ export function SettingsDataPage({
       />
 
       <div className="space-y-6">
+        {/* What needs a connection (UX audit 2026-12-01). */}
+        <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{t.internet}</p>
+
         <Suspense fallback={<p className="text-sm text-slate-500">{t.loadingSync}</p>}>
           <SyncPanel
             backend={syncBackend}

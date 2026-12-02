@@ -117,6 +117,14 @@ export interface FlushResult {
   waiting: boolean
 }
 
+/**
+ * The id of the "App opened" habit, or null before it exists. Data
+ * Logging does not show it: the app enters its values itself.
+ */
+export function getAppOpensHabitId(): Promise<string | null> {
+  return getSettingValue(APP_OPENS_HABIT_KEY)
+}
+
 type HabitLookup = { kind: 'ready'; habit: Habit; created: boolean } | { kind: 'waiting' } | { kind: 'stopped' }
 
 async function findOrCreateHabit(): Promise<HabitLookup> {

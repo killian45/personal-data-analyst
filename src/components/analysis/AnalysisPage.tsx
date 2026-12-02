@@ -4,8 +4,9 @@ import { CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAx
 import { correlationWarnings, delayLabel, delayWords, readCorrelation } from '../../analysis/describe'
 import { formatMeasureValue } from '../../analysis/format'
 import { buildMeasures } from '../../analysis/measures'
-import { buildOverview, MAX_OVERVIEW_MEASURES, measureWindow } from '../../analysis/overview'
+import { buildOverview, MAX_OVERVIEW_MEASURES, measureWindow, rankAllPairs } from '../../analysis/overview'
 import type { Measure } from '../../analysis/measures'
+import type { Ranking } from '../../analysis/overview'
 import { loadDashboardData } from '../../dashboard/loadDashboardData'
 import type { DashboardData } from '../../dashboard/loadDashboardData'
 import { parseDateDMY } from '../../logging/dateTimeInput'
@@ -29,6 +30,23 @@ import { FormulaManager } from './FormulaManager'
 type RangeChoice = 'all' | '90d' | '30d' | 'custom'
 
 const RANGES: readonly RangeChoice[] = ['all', '90d', '30d', 'custom']
+
+/** Rows of the ranking shown at first, and added by "Show more". */
+const RANK_PAGE = 20
+
+/** The period chosen at the top of the page ("all" = no range). */
+function chosenRange(choice: RangeChoice, customFrom: string, customTo: string, today: string): { range: DateRange | null; rangeError: string } {
+  const t = messages().analysis
+  if (choice === 'custom') {
+    const from = parseDateDMY(customFrom)
+    const to = parseDateDMY(customTo)
+    if (from === null || to === null) return { range: null, rangeError: t.customRangeMissing }
+    if (to < from) return { range: null, rangeError: t.customRangeOrder }
+    return { range: { start: from, end: to }, rangeError: '' }
+  }
+  if (choice === 'all') return { range: null, rangeError: '' }
+  return { range: { start: addDays(today, choice === '90d' ? -89 : -29), end: today }, rangeError: '' }
+}
 
 const selectClass = 'w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm'
 
@@ -136,6 +154,11 @@ export default function AnalysisPage() {
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [overviewIds, setOverviewIds] = useState<string[]>([])
+  // Ranking of all relations: computed only once asked for (it compares every pair).
+  const [rankingOn, setRankingOn] = useState(false)
+  const [rankIncludeLinked, setRankIncludeLinked] = useState(false)
+  const [rankShown, setRankShown] = useState(RANK_PAGE)
+  const [rankResult, setRankResult] = useState<{ input: object; ranking: Ranking } | null>(null)
   const resultRef = useRef<HTMLDivElement>(null)
   // "Today" for the 30/90-day ranges, read once when the page opens.
   const [today] = useState(() => utcToLocalDateTime(new Date().toISOString(), getDeviceTimezone()).slice(0, 10))
@@ -157,21 +180,23 @@ export default function AnalysisPage() {
 
   const measures = useMemo(() => (data ? buildMeasures(data) : []), [data])
   const baseMeasures = useMemo(() => (data ? buildMeasures({ ...data, formulas: [] }) : []), [data])
-  const usable = measures.filter((measure) => measure.daily.length > 0)
+  const usable = useMemo(() => measures.filter((measure) => measure.daily.length > 0), [measures])
   const x = usable.find((measure) => measure.id === xId) ?? usable[0]
   const y = usable.find((measure) => measure.id === yId) ?? usable.find((measure) => measure.id !== x?.id)
 
-  let range: DateRange | null = null
-  let rangeError = ''
-  if (rangeChoice === 'custom') {
-    const from = parseDateDMY(customFrom)
-    const to = parseDateDMY(customTo)
-    if (from === null || to === null) rangeError = t.customRangeMissing
-    else if (to < from) rangeError = t.customRangeOrder
-    else range = { start: from, end: to }
-  } else if (rangeChoice !== 'all') {
-    range = { start: addDays(today, rangeChoice === '90d' ? -89 : -29), end: today }
-  }
+  const { range, rangeError } = useMemo(() => chosenRange(rangeChoice, customFrom, customTo, today), [rangeChoice, customFrom, customTo, today])
+  // Ranking every pair can take a few seconds on a phone: "Comparing…" is
+  // shown first, then the work runs (again when the period or the choice changes).
+  const rankInput = useMemo(() => ({ usable, range, rankIncludeLinked }), [usable, range, rankIncludeLinked])
+  useEffect(() => {
+    if (!rankingOn || rangeError) return
+    const timer = window.setTimeout(() => {
+      setRankResult({ input: rankInput, ranking: rankAllPairs(rankInput.usable, rankInput.range, rankInput.rankIncludeLinked) })
+    }, 30)
+    return () => window.clearTimeout(timer)
+  }, [rankingOn, rangeError, rankInput])
+  // Up to date only when computed for the current measures, period and choice.
+  const ranking = rankResult?.input === rankInput ? rankResult.ranking : null
 
   if (loadError) return <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{loadError}</p>
   if (!data) return <p className="py-8 text-center text-sm text-slate-500">{messages().app.loading.analysis}</p>
@@ -248,35 +273,6 @@ export default function AnalysisPage() {
           <h3 id={`${id}-result`} className="text-lg font-semibold">{t.pairTitle(x.label, y.label)}</h3>
           <p className="text-sm">{readCorrelation(result, x, y)}</p>
 
-          {result.pearson && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200">
-              <table className="min-w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-600">
-                  <tr>
-                    <th scope="col" className="px-3 py-2 font-medium">{t.measureOfRelation}</th>
-                    <th scope="col" className="px-3 py-2 font-medium">{t.value}</th>
-                    <th scope="col" className="px-3 py-2 font-medium">{t.range95}</th>
-                    <th scope="col" className="px-3 py-2 font-medium">{t.pValue}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-t border-slate-200">
-                    <th scope="row" className="px-3 py-2 font-normal">{t.pearsonRow}</th>
-                    <td className="px-3 py-2 tabular-nums">{signed(result.pearson.value)}</td>
-                    <td className="px-3 py-2 tabular-nums">{rangeText(result.pearson)}</td>
-                    <td className="px-3 py-2 tabular-nums">{pText(result.pearson.p)}</td>
-                  </tr>
-                  <tr className="border-t border-slate-200">
-                    <th scope="row" className="px-3 py-2 font-normal">{t.spearmanRow}</th>
-                    <td className="px-3 py-2 tabular-nums">{signed(result.spearman!.value)}</td>
-                    <td className="px-3 py-2 tabular-nums">{rangeText(result.spearman)}</td>
-                    <td className="px-3 py-2 tabular-nums">{pText(result.spearman!.p)}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          )}
-
           <p className="text-xs text-slate-500">
             {t.basedOn(result.n, result.nEffective === null ? null : Math.round(result.nEffective))}
           </p>
@@ -314,45 +310,177 @@ export default function AnalysisPage() {
               {correlationWarnings(result, x, y).map((warning) => <li key={warning}>{warning}</li>)}
             </ul>
           </div>
+
+          {/* The figures behind the sentence above, for those who want them (UX audit 2026-12-01). */}
+          {result.pearson && (
+            <details className="rounded-lg border border-slate-200 text-sm">
+              <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-600">{t.statsDetails}</summary>
+              <div className="p-3">
+                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                  <table className="min-w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-xs text-slate-600">
+                      <tr>
+                        <th scope="col" className="px-3 py-2 font-medium">{t.measureOfRelation}</th>
+                        <th scope="col" className="px-3 py-2 font-medium">{t.value}</th>
+                        <th scope="col" className="px-3 py-2 font-medium">{t.range95}</th>
+                        <th scope="col" className="px-3 py-2 font-medium">{t.pValue}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className="border-t border-slate-200">
+                        <th scope="row" className="px-3 py-2 font-normal">{t.pearsonRow}</th>
+                        <td className="px-3 py-2 tabular-nums">{signed(result.pearson.value)}</td>
+                        <td className="px-3 py-2 tabular-nums">{rangeText(result.pearson)}</td>
+                        <td className="px-3 py-2 tabular-nums">{pText(result.pearson.p)}</td>
+                      </tr>
+                      <tr className="border-t border-slate-200">
+                        <th scope="row" className="px-3 py-2 font-normal">{t.spearmanRow}</th>
+                        <td className="px-3 py-2 tabular-nums">{signed(result.spearman!.value)}</td>
+                        <td className="px-3 py-2 tabular-nums">{rangeText(result.spearman)}</td>
+                        <td className="px-3 py-2 tabular-nums">{pText(result.spearman!.p)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          )}
         </section>
       )}
 
       {profile.length > 0 && (
         <section aria-labelledby={`${id}-profile`} className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h3 id={`${id}-profile`} className="text-lg font-semibold">{t.delayProfile}</h3>
-          <p className="text-sm text-slate-600">
-            {t.delayProfileIntro(MAX_LAG_DAYS, comparisons)}
-          </p>
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-600">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">{t.yMeasured}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t.days}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t.pearsonR}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t.range95}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t.pValue}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t.adjustedP}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {profile.map((item, k) => (
-                  <tr key={k} className={`border-t border-slate-200 ${k === lag ? 'bg-slate-50 font-medium' : ''}`}>
-                    <th scope="row" className="px-3 py-2 font-normal">{delayLabel(k)}{k === lag ? t.shownAbove : ''}</th>
-                    <td className="px-3 py-2 tabular-nums">{item ? item.n : '—'}</td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {item?.pearson ? signed(item.pearson.value) : item?.status === 'too-few-days' ? t.tooFewDays : '—'}
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">{rangeText(item?.pearson ?? null)}</td>
-                    <td className="px-3 py-2 tabular-nums">{pText(item?.pearson?.p ?? null)}</td>
-                    <td className="px-3 py-2 tabular-nums">{pText(adjusted[k])}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <p className="text-sm text-slate-600">{t.delayPlain(MAX_LAG_DAYS)}</p>
+          <details className="rounded-lg border border-slate-200 text-sm">
+            <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-600">{t.showDelayTable}</summary>
+            <div className="space-y-3 p-3">
+              <p className="text-sm text-slate-600">
+                {t.delayProfileIntro(MAX_LAG_DAYS, comparisons)}
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-600">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.yMeasured}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.days}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.pearsonR}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.range95}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.pValue}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.adjustedP}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {profile.map((item, k) => (
+                      <tr key={k} className={`border-t border-slate-200 ${k === lag ? 'bg-slate-50 font-medium' : ''}`}>
+                        <th scope="row" className="px-3 py-2 font-normal">{delayLabel(k)}{k === lag ? t.shownAbove : ''}</th>
+                        <td className="px-3 py-2 tabular-nums">{item ? item.n : '—'}</td>
+                        <td className="px-3 py-2 tabular-nums">
+                          {item?.pearson ? signed(item.pearson.value) : item?.status === 'too-few-days' ? t.tooFewDays : '—'}
+                        </td>
+                        <td className="px-3 py-2 tabular-nums">{rangeText(item?.pearson ?? null)}</td>
+                        <td className="px-3 py-2 tabular-nums">{pText(item?.pearson?.p ?? null)}</td>
+                        <td className="px-3 py-2 tabular-nums">{pText(adjusted[k])}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </details>
         </section>
       )}
+
+      <section aria-labelledby={`${id}-ranking`} className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h3 id={`${id}-ranking`} className="text-lg font-semibold">{t.rankTitle}</h3>
+        <p className="text-sm text-slate-600">{t.rankIntro}</p>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={rankIncludeLinked}
+            onChange={(event) => setRankIncludeLinked(event.target.checked)}
+          />
+          {t.rankIncludeLinked}
+        </label>
+
+        {!rankingOn ? (
+          <button
+            type="button"
+            onClick={() => {
+              setRankShown(RANK_PAGE)
+              setRankingOn(true)
+            }}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            {t.rankButton}
+          </button>
+        ) : rangeError ? null : !ranking ? (
+          <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{t.rankBusy}</p>
+        ) : (
+          ranking.rows.length === 0 ? (
+            <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{t.rankNone}</p>
+          ) : (
+            <>
+              <p className="text-xs text-slate-500">{t.rankSummary(ranking.pairs, ranking.rows.length, ranking.linkedLeftOut)}</p>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-left text-sm">
+                  <caption className="sr-only">{t.rankTitle}</caption>
+                  <thead className="bg-slate-50 text-xs text-slate-600">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.rankColumn}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.pair}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.strength}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.direction}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.pearsonR}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.days}</th>
+                      <th scope="col" className="px-3 py-2 font-medium">{t.adjustedP}</th>
+                      <th scope="col" className="px-3 py-2"><span className="sr-only">{t.open}</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ranking.rows.slice(0, rankShown).map((row, index) => {
+                      const r = row.result.pearson?.value ?? 0
+                      return (
+                        <tr key={`${row.x.id}|${row.y.id}`} className="border-t border-slate-200">
+                          <td className="px-3 py-2 tabular-nums">{index + 1}</td>
+                          <th scope="row" className="px-3 py-2 font-normal">{row.x.label} — {row.y.label}</th>
+                          <td className="px-3 py-2">
+                            {row.result.status === 'ok' ? messages().correlationText.strengths[describeStrength(r)] : t.tooLittleToTell}
+                          </td>
+                          <td className="px-3 py-2">{r >= 0 ? t.together : t.opposite}</td>
+                          <td className="px-3 py-2 tabular-nums">{signed(r)}</td>
+                          <td className="px-3 py-2 tabular-nums">{row.result.n}</td>
+                          <td className="px-3 py-2 tabular-nums">{pText(row.adjustedP)}</td>
+                          <td className="px-3 py-2">
+                            <button
+                              type="button"
+                              onClick={() => openPair(row.x.id, row.y.id)}
+                              aria-label={t.openPair(row.x.label, row.y.label)}
+                              className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                            >
+                              {t.open}
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {ranking.rows.length > rankShown && (
+                <button
+                  type="button"
+                  onClick={() => setRankShown((shown) => shown + RANK_PAGE)}
+                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50"
+                >
+                  {t.showMore(Math.min(RANK_PAGE, ranking.rows.length - rankShown))}
+                </button>
+              )}
+            </>
+          )
+        )}
+      </section>
 
       <section aria-labelledby={`${id}-overview`} className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h3 id={`${id}-overview`} className="text-lg font-semibold">{t.overviewTitle}</h3>

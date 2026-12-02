@@ -11,7 +11,7 @@ import { deleteGoal, loadGoals, loadProfile, saveGoal, saveProfile } from './goa
 const goal = (changes: Partial<Goal> = {}): Goal => ({
   id: 'g1', title: 'Sleep 7 h 30 on average', kind: 'outcome', progressMeasure: 'sleep:duration',
   success: { measure: 'sleep:duration', rule: 'mean-at-least', target: 7.5, share: null },
-  intention: 'Feel rested', ambitiousRealistic: true, startUtc: '2026-11-01T07:00:00.000Z', endUtc: '2026-11-10T21:00:00.000Z', timezone: 'Europe/Paris',
+  intention: 'Feel rested', requirements: { relevant: true, accessible: true, variable: true, distinct: true }, ambitiousRealistic: true, startUtc: '2026-11-01T07:00:00.000Z', endUtc: '2026-11-10T21:00:00.000Z', timezone: 'Europe/Paris',
   createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z', ...changes,
 })
 const period = { start: '2026-11-01', end: '2026-11-10' }
@@ -37,6 +37,13 @@ describe('validateGoal (every field required)', () => {
     expect(complete({})).not.toThrow()
     expect(complete({ ambitiousRealistic: false })).not.toThrow()
     expect(complete({ intention: undefined })).toThrow('Write your intention')
+    // The four requirements (since 2026-12-01): each answered; "no" is an answer.
+    expect(complete({ requirements: undefined })).toThrow('Answer the four questions')
+    expect(complete({ requirements: { relevant: true, accessible: false, variable: true, distinct: false } })).not.toThrow()
+    expect(complete({ requirements: { relevant: true } as never })).toThrow('Answer the four questions')
+    // Goals made before have none: still read; a broken answer is refused.
+    expect(() => validateGoal(goal({ requirements: undefined }))).not.toThrow()
+    expect(() => validateGoal(goal({ requirements: { relevant: 'yes' } as never }))).toThrow('Answer the four questions')
     expect(complete({ ambitiousRealistic: undefined })).toThrow('ambitious yet realistic')
     expect(complete({ kind: 'other' })).toThrow('a process or an outcome')
   })
@@ -71,7 +78,7 @@ describe('validateGoal (every field required)', () => {
     expect(parseGoals(JSON.stringify([{ ...rest, ambition: 11 }]))).toBeNull()
   })
 
-  it('tags the target and date errors so the form never depends on their wording', () => {
+  it('tags each form field error so the form never depends on the wording', () => {
     const fieldOf = (changes: Partial<Goal>) => {
       try {
         validateGoal(goal(changes))
@@ -83,7 +90,11 @@ describe('validateGoal (every field required)', () => {
     expect(fieldOf({ success: { measure: 'sleep:duration', rule: 'mean-at-least', target: Number.NaN, share: null } })).toBe('target')
     expect(fieldOf({ progressTarget: { rule: 'mean-at-least', target: Number.NaN, share: null } })).toBe('progressTarget')
     expect(fieldOf({ startUtc: '' })).toBe('dates')
-    expect(fieldOf({ title: '' })).toBe('untagged')
+    expect(fieldOf({ title: '' })).toBe('title')
+    expect(fieldOf({ requirements: {} as never })).toBe('requirements')
+    expect(fieldOf({ endUtc: '2026-10-01T00:00:00.000Z' })).toBe('order')
+    expect(fieldOf({ success: { measure: 'sleep:duration', rule: 'days-at-least', target: 7, share: null } })).toBe('share')
+    expect(fieldOf({ id: '' })).toBe('untagged')
   })
 
   it('reads a stored list and refuses broken ones (also in backups and sync)', () => {

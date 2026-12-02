@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
-import type { DragEvent, FormEvent } from 'react'
+import type { DragEvent, FormEvent, ReactNode } from 'react'
 
 import { Capacitor } from '@capacitor/core'
 
+import { getAppOpensHabitId } from './appOpens/appOpens'
 import { useAppOpens } from './appOpens/useAppOpens'
 import { HabitCard } from './components/habits/HabitCard'
 import { HabitForm } from './components/habits/HabitForm'
+import { habitInputFromForm } from './components/habits/habitInput'
 import { INITIAL_FORM } from './components/habits/habitTypes'
 import { NavigationButton } from './components/layout/NavigationButton'
 import { PageHeading } from './components/layout/PageHeading'
@@ -29,6 +31,9 @@ import {
 } from './database/habits'
 import type { CreateHabitInput } from './database/habits'
 import { createManualSleepSession } from './database/sleepSessions'
+import { loadSleepPlace, movedSleepPlace, saveSleepPlace, sleepLoggerIndex } from './settings/sleepLoggerPlace'
+import type { SleepPlace } from './settings/sleepLoggerPlace'
+import { isHealthConnectSleepReady } from './sleep/healthConnectSleepReady'
 import {
   cancelStopwatch,
   getActiveStopwatches,
@@ -36,7 +41,6 @@ import {
   stopStopwatch,
 } from './database/stopwatches'
 import type { ActiveTimer, Habit } from './database/types'
-import { parseNumberInput } from './logging/buildEntryInput'
 import { SettingsDataPage } from './pages/SettingsDataPage'
 import { describeImportedDays } from './screenTime/autoImport'
 import { useAutoImport, useScreenTimeAutoImport } from './screenTime/useScreenTimeAutoImport'
@@ -81,6 +85,13 @@ function App() {
   const [draggedHabitId, setDraggedHabitId] = useState<string | null>(null)
 
   const [showArchived, setShowArchived] = useState(false)
+  // The create form is opened on demand ("＋ Create a habit"), except with no habits yet.
+  const [habitFormOpen, setHabitFormOpen] = useState(false)
+  // "App opened" (filled by the app itself) is not shown on Data Logging.
+  const [appOpensHabitId, setAppOpensHabitId] = useState<string | null>(null)
+  // Sleep logger: its place among the habits, and hidden when Health Connect brings the sleep.
+  const [sleepPlace, setSleepPlace] = useState<SleepPlace>('end')
+  const [healthConnectSleep, setHealthConnectSleep] = useState(false)
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null)
   const [form, setForm] = useState(INITIAL_FORM)
 
@@ -99,8 +110,10 @@ function App() {
 
   async function loadHabits() {
     try {
-      const storedHabits = await getAllHabits()
+      const [storedHabits, appOpensId, storedSleepPlace] = await Promise.all([getAllHabits(), getAppOpensHabitId(), loadSleepPlace()])
       setHabits(storedHabits)
+      setAppOpensHabitId(appOpensId)
+      setSleepPlace(storedSleepPlace)
     } catch (caughtError) {
       console.error('Failed to load habits:', caughtError)
       setError(t.app.errors.loadHabits)
@@ -265,7 +278,9 @@ function App() {
     direction: -1 | 1,
   ) {
     const activeHabits = habits.filter((habit) => !habit.archived)
-    const currentIndex = activeHabits.findIndex(
+    // Moves past the next habit shown: "App opened" (hidden) keeps its place.
+    const shown = activeHabits.filter((habit) => habit.id !== appOpensHabitId)
+    const currentIndex = shown.findIndex(
       (habit) => habit.id === habitId,
     )
 
@@ -274,19 +289,31 @@ function App() {
     if (
       currentIndex === -1 ||
       targetIndex < 0 ||
-      targetIndex >= activeHabits.length
+      targetIndex >= shown.length
     ) {
       return
     }
 
+    // The saved order lists every active habit, the hidden one included.
     const orderedIds = activeHabits.map((habit) => habit.id)
+    const from = orderedIds.indexOf(habitId)
+    const to = orderedIds.indexOf(shown[targetIndex].id)
 
-    ;[orderedIds[currentIndex], orderedIds[targetIndex]] = [
-      orderedIds[targetIndex],
-      orderedIds[currentIndex],
-    ]
+    ;[orderedIds[from], orderedIds[to]] = [orderedIds[to], orderedIds[from]]
 
     await saveHabitOrder(orderedIds)
+  }
+
+  async function handleMoveSleep(direction: -1 | 1) {
+    const shownCount = habits.filter((habit) => !habit.archived && habit.id !== appOpensHabitId).length
+    const next = movedSleepPlace(sleepPlace, shownCount, direction)
+    setSleepPlace(next)
+    try {
+      await saveSleepPlace(next)
+    } catch (caughtError) {
+      console.error('Failed to save the sleep logger place:', caughtError)
+      setError(t.app.errors.unexpected)
+    }
   }
 
   function handleHabitDragStart(
@@ -348,10 +375,14 @@ function App() {
       getAllHabits(),
       getActiveStopwatches(),
       loadDisplayTimezone(),
+      getAppOpensHabitId(),
+      loadSleepPlace(),
     ])
-      .then(([storedHabits, timers, storedDisplayTimezone]) => {
+      .then(([storedHabits, timers, storedDisplayTimezone, appOpensId, storedSleepPlace]) => {
         if (!cancelled) {
           setHabits(storedHabits)
+          setAppOpensHabitId(appOpensId)
+          setSleepPlace(storedSleepPlace)
           setActiveTimers(timers)
           setDisplayTimezone(storedDisplayTimezone)
         }
@@ -387,11 +418,16 @@ useEffect(() => {
   function resetForm() {
     setForm(INITIAL_FORM)
     setEditingHabit(null)
+    setHabitFormOpen(false)
     setError('')
   }
 
   function startEditing(habit: Habit) {
     setEditingHabit(habit)
+    // On phones the form is below the habits: bring it into view.
+    window.setTimeout(() => {
+      document.getElementById('habit-name')?.closest('section')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }, 0)
 
     setForm({
       name: habit.name,
@@ -415,29 +451,14 @@ useEffect(() => {
     setSuccess('')
     setSaving(true)
 
-    let target: number | null = null
+    let input: CreateHabitInput
 
-    if (form.type === 'number' && form.target.trim() !== '') {
-      try {
-        target = parseNumberInput(form.target)
-      } catch {
-        setError(t.habitList.targetNotNumber)
-        setSaving(false)
-        return
-      }
-    }
-
-    const input: CreateHabitInput = {
-      name: form.name,
-      type: form.type,
-      unit: form.unit || null,
-      labelOptions:
-        form.type === 'label'
-          ? form.labelOptions.split(',').map((option) => option.trim())
-          : null,
-      color: form.color,
-      dailyAggregation: form.dailyAggregation,
-      target,
+    try {
+      input = habitInputFromForm(form)
+    } catch (caughtError) {
+      setError(caughtError instanceof Error ? caughtError.message : t.app.errors.unexpected)
+      setSaving(false)
+      return
     }
 
     try {
@@ -504,14 +525,7 @@ useEffect(() => {
       return
     }
 
-    const confirmed = window.confirm(
-      t.habitList.confirmDelete(habit.name),
-    )
-
-    if (!confirmed) {
-      return
-    }
-
+    // Confirmed on the habit card (InlineConfirm).
     setError('')
     setSuccess('')
 
@@ -576,14 +590,7 @@ useEffect(() => {
   }
 
   async function handleCancelStopwatch(habit: Habit) {
-    const confirmed = window.confirm(
-      t.stopwatch.confirmCancel(habit.name),
-    )
-
-    if (!confirmed) {
-      return
-    }
-
+    // Confirmed on the habit card (InlineConfirm).
     setError('')
     setSuccess('')
     setActionHabitId(habit.id)
@@ -645,14 +652,56 @@ useEffect(() => {
     await loadHabits()
   }
 
-  const activeHabits = habits.filter((habit) => !habit.archived)
+  // Data Logging's habits: without "App opened", whose values the app enters itself.
+  const loggingHabits = habits.filter((habit) => habit.id !== appOpensHabitId)
+  const activeHabits = loggingHabits.filter((habit) => !habit.archived)
 
   const visibleHabits = showArchived
-    ? habits.filter((habit) => habit.archived)
+    ? loggingHabits.filter((habit) => habit.archived)
     : activeHabits
+
+  // Progressive disclosure (UX audit 2026-12-01): the form shows when asked
+  // for, when editing, and while there is no habit to log yet.
+  const showHabitForm = editingHabit !== null || habitFormOpen || (!loading && activeHabits.length === 0)
+
+  // The sleep logger among the active habits (last by default; ↑ ↓ move it),
+  // except where Health Connect brings the sleep (then in its Settings panel).
+  const sleepIndex = sleepLoggerIndex(sleepPlace, activeHabits.length)
+  function withSleepLogger(cards: ReactNode[]): ReactNode[] {
+    if (showArchived || healthConnectSleep) return cards
+    const sleepCard = (
+      <SleepLogger
+        key="sleep-logger"
+        onCreateSleep={async (input) => {
+          setError('')
+          setSuccess('')
+          await createManualSleepSession(input)
+        }}
+        move={activeHabits.length > 0 ? {
+          onUp: () => void handleMoveSleep(-1),
+          onDown: () => void handleMoveSleep(1),
+          canUp: sleepIndex > 0,
+          canDown: sleepIndex < activeHabits.length,
+        } : undefined}
+      />
+    )
+    return [...cards.slice(0, sleepIndex), sleepCard, ...cards.slice(sleepIndex)]
+  }
 
   // A page whose feature is turned off shows Data Logging instead.
   const shownPage: Page = (page === 'goals' && !features.goals) || (page === 'crm' && !features.crm) ? 'logging' : page
+
+  // Checked each time the Log page is shown (access may have been given in Settings meanwhile).
+  useEffect(() => {
+    if (shownPage !== 'logging') return
+    let cancelled = false
+    void isHealthConnectSleepReady().then((ready) => {
+      if (!cancelled) setHealthConnectSleep(ready)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [shownPage])
 
   if (welcome === 'checking') return null
   if (welcome === 'show') return <WelcomeScreen database={db} onDone={() => setWelcome('no')} />
@@ -675,25 +724,18 @@ useEffect(() => {
             </p>
           </div>
 
+          {/* Phones: one row that scrolls sideways; larger screens: wraps. */}
           <nav
             aria-label={t.app.mainNavigation}
-            className="flex flex-wrap gap-2"
+            className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0 sm:pb-0"
           >
+            {/* By how often each page is used (UX audit 2026-12-01). */}
             <NavigationButton
-              active={shownPage === 'log'}
-              onClick={() => setPage('log')}
+              active={shownPage === 'logging'}
+              onClick={() => setPage('logging')}
             >
-              {t.app.nav.log}
+              {t.app.nav.logging}
             </NavigationButton>
-
-            {features.crm && (
-              <NavigationButton
-                active={shownPage === 'crm'}
-                onClick={() => setPage('crm')}
-              >
-                {t.app.nav.crm}
-              </NavigationButton>
-            )}
 
             <NavigationButton
               active={shownPage === 'dashboard'}
@@ -718,11 +760,20 @@ useEffect(() => {
               </NavigationButton>
             )}
 
+            {features.crm && (
+              <NavigationButton
+                active={shownPage === 'crm'}
+                onClick={() => setPage('crm')}
+              >
+                {t.app.nav.crm}
+              </NavigationButton>
+            )}
+
             <NavigationButton
-              active={shownPage === 'logging'}
-              onClick={() => setPage('logging')}
+              active={shownPage === 'log'}
+              onClick={() => setPage('log')}
             >
-              {t.app.nav.logging}
+              {t.app.nav.log}
             </NavigationButton>
 
             <NavigationButton
@@ -791,25 +842,21 @@ useEffect(() => {
               />
             )}
 
-            <SleepLogger
-              onCreateSleep={async (input) => {
-                setError('')
-                setSuccess('')
-                await createManualSleepSession(input)
-              }}
-            />
+            <div className={showHabitForm ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]' : ''}>
+              {showHabitForm && (
+                <HabitForm
+                  form={form}
+                  setForm={setForm}
+                  editingHabit={editingHabit}
+                  saving={saving}
+                  onSubmit={handleSubmit}
+                  onCancel={resetForm}
+                  canCancel={editingHabit !== null || habitFormOpen}
+                />
+              )}
 
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-              <HabitForm
-                form={form}
-                setForm={setForm}
-                editingHabit={editingHabit}
-                saving={saving}
-                onSubmit={handleSubmit}
-                onCancel={resetForm}
-              />
-
-              <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+              {/* Phones: the habits (logged every day) come before the form (used now and then). */}
+              <section className="order-first rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:order-none">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-semibold">
@@ -817,17 +864,33 @@ useEffect(() => {
                     </h2>
 
                     <p className="mt-1 text-sm text-slate-500">
-                      {t.habitList.total(habits.length)}
+                      {t.habitList.total(loggingHabits.length)}
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setShowArchived(!showArchived)}
-                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50"
-                  >
-                    {showArchived ? t.habitList.showActive : t.habitList.showArchived}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {!showHabitForm && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSuccess('')
+                          setHabitFormOpen(true)
+                          window.setTimeout(() => document.getElementById('habit-name')?.focus(), 0)
+                        }}
+                        className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                      >
+                        {t.habitList.newHabit}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setShowArchived(!showArchived)}
+                      className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50"
+                    >
+                      {showArchived ? t.habitList.showActive : t.habitList.showArchived}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-5 space-y-3">
@@ -835,14 +898,16 @@ useEffect(() => {
                     <p className="py-8 text-center text-sm text-slate-500">
                       {t.app.loading.habits}
                     </p>
-                  ) : visibleHabits.length === 0 ? (
+                  ) : (
+                    <>
+                    {visibleHabits.length === 0 && (
                     <p className="rounded-lg bg-slate-50 px-4 py-8 text-center text-sm text-slate-500">
                       {showArchived
                         ? t.habitList.noArchived
                         : t.habitList.noHabits}
                     </p>
-                  ) : (
-                    visibleHabits.map((habit) => (
+                    )}
+                    {withSleepLogger(visibleHabits.map((habit) => (
                       <HabitCard
                         key={habit.id}
                         habit={habit}
@@ -880,7 +945,8 @@ useEffect(() => {
                         }
                         onDragEnd={() => setDraggedHabitId(null)}
                       />
-                    ))
+                    )))}
+                    </>
                   )}
                 </div>
               </section>
@@ -945,7 +1011,7 @@ useEffect(() => {
               </p>
             }
           >
-            <GoalsPage dataVersion={restoreCount} />
+            <GoalsPage dataVersion={restoreCount} onHabitsChanged={() => void loadHabits()} />
           </Suspense>
         )}
 

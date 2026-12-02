@@ -109,3 +109,76 @@ export function splitLocalDateTime(localDateTime: string): {
 export function invalidDateTimeMessage(): string {
   return messages().inputText.invalidDateTime
 }
+
+interface SeparatorSpec {
+  /** The separator the app writes. */
+  separator: string
+  /** Characters the user may type as a separator (written as `separator`). */
+  accepted: RegExp
+  /** Most digits in each part, from first to last. */
+  sizes: readonly number[]
+  /**
+   * Per part (all but the last): a first digit above this cannot start a
+   * two-digit number, so a "0" is written before it ("5" → "05/").
+   */
+  padAbove: readonly number[]
+}
+
+const DATE_SEPARATORS: SeparatorSpec = { separator: '/', accepted: /[/.\- ]/, sizes: [2, 2, 4], padAbove: [3, 1] }
+const TIME_SEPARATORS: SeparatorSpec = { separator: ':', accepted: /[:hH. ]/, sizes: [2, 2], padAbove: [2] }
+
+/**
+ * Writes the separators while the user types, for phone keyboards that
+ * offer digits only. Deleting (the text gets shorter or keeps its length)
+ * is never changed, so a separator can always be removed; nor is text
+ * with other characters.
+ */
+function withSeparators(previous: string, next: string, spec: SeparatorSpec): string {
+  if (next.length <= previous.length) return next
+  // Anything else typed ("2:30 PM", "Nov"): left as it is, so the field
+  // explains the problem instead of silently reading another value.
+  if ([...next].some((char) => !(char >= '0' && char <= '9') && !spec.accepted.test(char))) return next
+  const last = spec.sizes.length - 1
+  let out = ''
+  let part = 0
+  let digits = 0
+  for (const char of next) {
+    if (char >= '0' && char <= '9') {
+      if (part < last && digits === spec.sizes[part]) {
+        out += spec.separator
+        part += 1
+        digits = 0
+      }
+      if (digits === spec.sizes[part]) continue
+      if (part < last && digits === 0 && Number(char) > spec.padAbove[part]) {
+        out += `0${char}`
+        digits = 2
+      } else {
+        out += char
+        digits += 1
+      }
+    } else if (spec.accepted.test(char) && part < last && digits > 0) {
+      out += spec.separator
+      part += 1
+      digits = 0
+    }
+  }
+  if (part < last && digits === spec.sizes[part]) out += spec.separator
+  return out
+}
+
+/**
+ * The date field's text after typing: "/" is written after the day and
+ * the month ("0911" → "09/11/"). "9/11" and "09.11" still work.
+ */
+export function typeDateDMY(previous: string, next: string): string {
+  return withSeparators(previous, next, DATE_SEPARATORS)
+}
+
+/**
+ * The time field's text after typing: ":" is written after the hours
+ * ("1430" → "14:30", "7" → "07:"). "8:05" and "14h30" still work.
+ */
+export function typeTime24(previous: string, next: string): string {
+  return withSeparators(previous, next, TIME_SEPARATORS)
+}

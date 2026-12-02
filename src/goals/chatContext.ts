@@ -5,7 +5,7 @@ import type { Measure } from '../analysis/measures'
 import { addDays } from '../stats/subjects'
 
 import { allTimeText, baselineText, describeSuccess, formatProgressValue, progressStatusText } from './goalFormat'
-import { baselineShare, goalProgress, goalTargets } from './goals'
+import { baselineShare, goalProgress, goalTargets, REQUIREMENTS } from './goals'
 import { goalPeriod } from './goalRange'
 import type { Goal, GoalsProfile } from './goals'
 
@@ -113,6 +113,11 @@ export function goalLine(goal: Goal, measures: readonly Measure[], today: string
   const allTime = baselineShare(goal, period, success.daily, null)
   if (allTime && allTime.first < addDays(period.start, -90)) parts.push(allTimeText(goal, success, allTime))
   if (goal.ambitiousRealistic !== undefined) parts.push(t.ambitiousRealistic(goal.ambitiousRealistic))
+  const { requirements } = goal
+  if (requirements) {
+    const form = messages().goals.form
+    parts.push(t.requirements(REQUIREMENTS.map((key) => `${form.requirements[key].name.toLowerCase()} ${requirements[key] ? form.yes.toLowerCase() : form.no.toLowerCase()}`).join(', ')))
+  }
   return parts.join(' ')
 }
 

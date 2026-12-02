@@ -105,6 +105,31 @@ export function habitDailyObservations(
     })
 }
 
+/**
+ * Each label of a label habit as its own daily series, for Analysis (user
+ * request 2026-12-02): the number of entries with that label on the day.
+ * Only days on which the habit was logged at all have a value: a day with
+ * other labels gives 0 for this one, a day without any entry of the habit
+ * is missing (never 0). Labels in the habit's options come first, in their
+ * order, then any older label found only in entries.
+ */
+export function labelDailyCounts(
+  habit: Habit,
+  entries: readonly Entry[],
+  displayTimezone: DisplayTimezone,
+  deviceTimezone?: string,
+): { label: string; daily: Observation[] }[] {
+  if (habit.type !== 'label') return []
+  const values = habitTextValues(habit, entries, displayTimezone, deviceTimezone)
+  const days = [...new Set(values.map((item) => item.date))].sort()
+  const seen = [...new Set(values.map((item) => item.value))].filter((value) => !habit.labelOptions.includes(value)).sort()
+  return [...habit.labelOptions, ...seen].map((label) => {
+    const counts = new Map(days.map((date) => [date, 0]))
+    for (const item of values) if (item.value === label) counts.set(item.date, (counts.get(item.date) ?? 0) + 1)
+    return { label, daily: days.map((date) => ({ date, value: counts.get(date) ?? 0 })) }
+  })
+}
+
 /** Values (as text) of a label or text habit's entries, with their dates. */
 export function habitTextValues(
   habit: Habit,

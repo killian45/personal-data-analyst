@@ -16,9 +16,13 @@ export interface HabitFormProps {
   saving: boolean
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   onCancel: () => void
+  /** The types offered (default: all). */
+  types?: readonly HabitType[]
+  /** Show Cancel also when creating (default: only when editing). */
+  canCancel?: boolean
 }
 
-export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCancel }: HabitFormProps) {
+export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCancel, types = HABIT_TYPES, canCancel = editingHabit !== null }: HabitFormProps) {
   const t = messages()
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -78,7 +82,7 @@ export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCan
             }
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
           >
-            {HABIT_TYPES.map((type) => (
+            {types.map((type) => (
               <option
                 key={type}
                 value={type}
@@ -240,7 +244,7 @@ export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCan
                 : t.habitForm.create}
           </button>
 
-          {editingHabit && (
+          {canCancel && (
             <button
               type="button"
               onClick={onCancel}

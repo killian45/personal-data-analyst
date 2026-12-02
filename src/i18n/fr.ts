@@ -21,12 +21,12 @@ const wasWere = (count: number) => plural(count, { one: 'a été', other: 'ont �
 export const fr: Messages = {
   app: {
     name: 'Personal Data Analyst',
-    tagline: 'Suivi privé de vos données personnelles, qui fonctionne hors ligne.',
-    footer: 'Personal Data Analyst · Stockage local · Fonctionne hors ligne',
+    tagline: 'Notez vos habitudes et votre sommeil, voyez comment ils évoluent et ce qui les influence. Vos données restent privées.',
+    footer: 'Personal Data Analyst · Vos données sont enregistrées sur cet appareil · Fonctionne sans internet',
     mainNavigation: 'Navigation principale',
     closeMessage: 'Fermer le message',
     nav: {
-      log: 'Journal des données',
+      log: 'Historique',
       crm: 'CRM',
       dashboard: 'Tableau de bord',
       analysis: 'Analyse',
@@ -41,7 +41,7 @@ export const fr: Messages = {
         title: 'Analyse',
         description: 'Deux de vos mesures évoluent-elles ensemble ? Corrélations avec un décalage, expliquées en mots.',
       },
-      log: { title: 'Journal des données', description: 'Recherchez, consultez, triez et modifiez vos données enregistrées.' },
+      log: { title: 'Historique', description: 'Recherchez, consultez, triez et modifiez vos données enregistrées.' },
     },
     loading: {
       dashboard: 'Chargement du tableau de bord...',
@@ -65,11 +65,12 @@ export const fr: Messages = {
 
   habitList: {
     title: 'Vos habitudes',
+    newHabit: '＋ Créer une habitude',
     total: (count: number) => plural(count, { one: `${count} habitude au total`, other: `${count} habitudes au total` }),
     showActive: 'Afficher les actives',
     showArchived: 'Afficher les archivées',
     noArchived: 'Aucune habitude archivée.',
-    noHabits: 'Aucune habitude pour le moment. Créez votre première habitude avec le formulaire.',
+    noHabits: 'Aucune habitude pour le moment. Créez la première avec le formulaire « Créer une habitude », par exemple « Eau » (un nombre, en ml) ou « Méditation » (une case à cocher).',
     orderSaved: 'Ordre des habitudes enregistré.',
     orderFailed: "Impossible d'enregistrer l'ordre des habitudes.",
     targetNotNumber: "L'objectif doit être un nombre, par exemple 2.5 ou 2,5.",
@@ -125,6 +126,10 @@ export const fr: Messages = {
     processing: 'Traitement...',
     stopAndSave: 'Arrêter et enregistrer',
     cancelTimer: 'Annuler le chronomètre',
+    confirmDelete: 'Confirmer la suppression',
+    keepHabit: 'La garder',
+    confirmCancelTimer: 'Oui, annuler le chronomètre',
+    keepRunning: 'Le laisser tourner',
     noActiveStopwatch: 'Aucun chronomètre en cours.',
     starting: 'Démarrage...',
     startStopwatch: 'Démarrer le chronomètre',
@@ -320,7 +325,11 @@ export const fr: Messages = {
     saved: (bedtime: string, wake: string, duration: string) => `Enregistré : ${bedtime} → ${wake} (${duration} au lit).`,
     saveFailed: "Impossible d'enregistrer la nuit.",
     title: 'Sommeil',
-    intro: "Indiquez quand vous vous êtes couché et réveillé. L'import automatique depuis Health Connect viendra plus tard.",
+    intro: 'Indiquez quand vous vous êtes couché et réveillé.',
+    byHandTitle: 'Ou enregistrer une nuit à la main',
+    byHandIntro: "Pour une nuit que Health Connect n'a pas enregistrée.",
+    moveUp: 'Monter Sommeil',
+    moveDown: 'Descendre Sommeil',
     logSleep: 'Enregistrer une nuit',
     bedtime: 'Coucher',
     wakeTime: 'Réveil',
@@ -802,6 +811,24 @@ export const fr: Messages = {
     openPair: (x: string, y: string) => `Ouvrir ${x} et ${y}`,
     tooLittleToTell: 'trop peu pour conclure',
     noVariation: 'aucune variation',
+    statsDetails: 'Détails statistiques',
+    delayPlain: (maxDays: number) => `La deuxième mesure suit-elle la première quelques jours plus tard ? Ceci les compare avec un décalage de 0 à ${maxDays} jours.`,
+    showDelayTable: 'Voir la comparaison pour chaque décalage',
+    rankTitle: 'Toutes les relations, des plus fortes aux plus faibles',
+    rankIntro:
+      'Compare chaque paire de vos mesures le même jour, sur les jours choisis ci-dessus, et les classe de la relation la plus forte à la plus faible. Parmi beaucoup de paires, certaines semblent fortes par pur hasard : une p ajustée inférieure à 0,05 signifie qu’une paire a peu de chances d’être due au seul hasard. Une relation ne montre pas que l’une cause l’autre.',
+    rankButton: 'Classer toutes les relations',
+    rankIncludeLinked: 'Inclure les paires liées par leur façon d’être mesurées (par exemple durée de sommeil et heure du coucher, temps à la maison et temps hors de chez soi, une formule et ses mesures)',
+    rankSummary: (pairs: number, ranked: number, linkedLeftOut: number) =>
+      `${plural(pairs, { one: `${pairs} paire comparée`, other: `${pairs} paires comparées` })} ; ${plural(ranked, { one: `${ranked} a au moins 10 jours en commun et est classée`, other: `${ranked} ont au moins 10 jours en commun et sont classées` })} ci-dessous.` +
+      (linkedLeftOut > 0 ? ` ${plural(linkedLeftOut, { one: `${linkedLeftOut} paire liée par sa façon d’être mesurée a été laissée de côté`, other: `${linkedLeftOut} paires liées par leur façon d’être mesurées ont été laissées de côté` })}.` : ''),
+    rankNone: 'Aucune paire n’a encore au moins 10 jours avec les deux valeurs. Continuez à enregistrer, ou choisissez une période plus longue ci-dessus.',
+    rankBusy: 'Comparaison de chaque paire…',
+    rankColumn: 'Rang',
+    direction: 'Sens',
+    together: 'montent ensemble',
+    opposite: 'l’une monte, l’autre baisse',
+    showMore: (count: number) => `Voir ${count} de plus`,
   },
 
   formulas: {
@@ -900,23 +927,12 @@ export const fr: Messages = {
       daysOf: (elapsed: number, total: number) => `${elapsed} sur ${total}`,
       withData: (count: number) => `${count} avec des données`,
       intention: 'Intention :',
+      requirements: 'Vaut la peine d’être suivi :',
       ambitiousRealistic: 'Ambitieux mais réaliste',
       notAnswered: 'Pas de réponse',
       atThisPace: (value: string) => `À ce rythme : ${value} à la fin`,
       progress: (measure: string | null) =>
         `Avancement : ${measure ?? 'mesure plus disponible'}. Les jours sans données ne comptent pas pour 0.`,
-    },
-
-    prepare: {
-      title: "Avant d'ajouter un objectif",
-      intro: "Réfléchissez d'abord à votre objectif. Vous devez déjà avoir écrit, sur papier ou sur un écran :",
-      steps: [
-        'Votre intention.',
-        "Un objectif SMART tiré de cette intention : Spécifique, Mesurable, Ambitieux mais Réaliste, et Temporellement défini. Vous pouvez chercher sur internet comment faire.",
-        "S'il s'agit d'un objectif de processus ou de résultat. Par exemple : lire 10 pages par jour (processus) ou lire 200 pages au total (résultat).",
-        "La mesure qui suivra l'avancement et/ou la réussite de votre objectif. Par exemple : le temps d'étude donne une idée de l'avancement, et les notes déterminent la réussite.",
-      ],
-      ready: "Je l'ai écrit : continuer",
     },
 
     form: {
@@ -951,6 +967,65 @@ export const fr: Messages = {
       timesIn: (zone: string) => `Heures en ${zone}.`,
       save: "Enregistrer l'objectif",
       add: "Ajouter l'objectif",
+      stepOf: (step: number, total: number) => `Étape ${step} sur ${total}`,
+      next: 'Suivant',
+      back: 'Retour',
+      steps: {
+        intention: {
+          title: 'Votre intention',
+          help: "Commencez par le pourquoi. Votre intention, c'est ce que vous voulez changer dans votre vie et pourquoi cela compte pour vous. Par exemple : « Avoir plus d'énergie dans la journée ».",
+        },
+        requirements: {
+          title: 'Est-ce que cela vaut la peine d’être suivi ?',
+          help: "Avant de choisir ce que vous allez suivre, vérifiez que ce que vous observerez remplit ces quatre conditions. Si une réponse est « non », pensez à suivre autre chose : les exemples montrent comment.",
+        },
+        goal: {
+          title: 'Votre objectif SMART',
+          help: "Transformez votre intention en objectif SMART : Spécifique (ce que vous ferez exactement), Mesurable (un nombre que l'application peut suivre), Ambitieux mais Réaliste, et Temporellement défini (vous lui donnez des dates à l'étape suivante). Par exemple : « Lire 10 pages chaque jour » plutôt que « Lire plus ».",
+        },
+        period: {
+          title: 'Période',
+          help: "Quand l'objectif commence-t-il et se termine-t-il ? L'application suit votre avancement entre ces deux moments.",
+        },
+        kind: {
+          title: "Type d'objectif",
+          help: "Un objectif de processus porte sur quelque chose que vous faites régulièrement, par exemple lire 10 pages par jour. Un objectif de résultat porte sur un résultat, par exemple lire 200 pages au total, ou réussir un examen.",
+        },
+        progress: {
+          title: 'Suivre votre avancement',
+          helpProcess: "Choisissez la mesure qui montre que vous le faites, par exemple une habitude que vous notez sur la page Saisie. Si elle n'existe pas encore, créez-la ici.",
+          helpOutcome: "Choisissez la mesure qui montre que vous avancez vers le résultat (par exemple le temps d'étude avant un examen), puis la valeur visée qui signifie que vous avancez bien. Si l'habitude n'existe pas encore, créez-la ici.",
+        },
+        success: {
+          title: 'Ce que réussir signifie',
+          helpProcess: (measure: string) => `Choisissez la valeur visée sur « ${measure} » qui signifie que l'objectif est atteint.`,
+          helpOutcome: "Choisissez la mesure qui décide si l'objectif est atteint (par exemple vos notes), puis sa valeur visée. Si l'habitude n'existe pas encore, créez-la ici.",
+        },
+      },
+      requirements: {
+        relevant: {
+          name: 'Pertinent',
+          question: 'En savoir plus sur ce sujet m’éclaire-t-il vraiment sur ce qui compte pour moi ?',
+          example: "Par exemple : suivre seulement votre fréquence cardiaque ne vous fera probablement pas courir plus, mais noter à chaque fois pourquoi vous avez couru vous aidera à comprendre ce qui vous fait courir plus.",
+        },
+        accessible: {
+          name: 'Accessible',
+          question: 'Puis-je recueillir ces observations facilement, sans instrument spécial ni analyse en laboratoire ?',
+          example: "Par exemple : mesurer la composition corporelle demande une balance spéciale, alors que suivre votre poids ne demande qu'une balance ordinaire.",
+        },
+        variable: {
+          name: 'Variable',
+          question: 'Puis-je m’attendre à ce que cela change en quelques heures, jours ou semaines ?',
+          example: "Par exemple : vous ne pouvez pas changer quelqu'un d'autre, mais vous pouvez changer votre façon de réagir.",
+        },
+        distinct: {
+          name: 'Distinct',
+          question: 'Est-ce assez net pour que je sache quand cela se produit ou avec quelle intensité ?',
+          example: "Par exemple : les maux de tête sont difficiles à noter, mais vous pouvez suivre à la place les antidouleurs que vous prenez.",
+        },
+      },
+      newHabit: 'Créer une nouvelle habitude',
+      habitCreated: (name: string) => `Habitude « ${name} » créée et choisie. Vous la notez sur la page Saisie.`,
     },
 
     profile: {
@@ -1130,6 +1205,7 @@ export const fr: Messages = {
   settings: {
     title: 'Réglages et données',
     description: "Préférences d'affichage, sauvegardes et données stockées sur cet appareil.",
+    internet: "Tout fonctionne sans internet, sauf la synchronisation entre vos appareils, l'import depuis YNAB et l'ouverture d'un lieu sur la carte en ligne.",
     loadingSync: 'Chargement de la synchronisation…',
     saving: 'Enregistrement...',
     groups: {
@@ -1151,7 +1227,7 @@ export const fr: Messages = {
       fixed: { label: 'Toujours le même fuseau', help: 'Tout est affiché dans le fuseau choisi ci-dessous.' },
       title: "Fuseau horaire d'affichage",
       intro:
-        "Choisissez comment les dates et heures sont affichées dans le journal des données et sur les chronomètres en cours. Vos saisies gardent toujours le fuseau dans lequel elles ont été enregistrées.",
+        "Choisissez comment les dates et heures sont affichées dans l'historique et sur les chronomètres en cours. Vos saisies gardent toujours le fuseau dans lequel elles ont été enregistrées.",
       showTimesIn: 'Afficher les heures dans',
       fixedHelp: 'Par exemple Europe/Paris.',
       save: "Enregistrer le fuseau d'affichage",
@@ -1246,7 +1322,7 @@ export const fr: Messages = {
     tourTitle: "Visite d'une minute",
     tour: [
       { title: 'Saisie', text: "Créez des habitudes (nombres, cases à cocher, chronomètres, catégories ou texte) et enregistrez-les d'un geste. Le sommeil se saisit ici aussi." },
-      { title: 'Journal des données', text: 'Toutes vos saisies dans un tableau où chercher, modifier ou supprimer (les éléments supprimés peuvent être restaurés).' },
+      { title: 'Historique', text: 'Toutes vos saisies dans un tableau où chercher, modifier ou supprimer (les éléments supprimés peuvent être restaurés).' },
       { title: 'Tableau de bord et Analyse', text: 'Graphiques et statistiques sur 7, 30 ou 90 jours, et si deux de vos mesures évoluent ensemble.' },
       { title: 'Réglages et données', text: 'Langue, fuseau horaire, imports, exports et sauvegardes. Vos données vivent sur cet appareil : téléchargez une sauvegarde régulièrement.' },
     ] as readonly { title: string; text: string }[],
@@ -2035,6 +2111,7 @@ export const fr: Messages = {
       money: 'Argent',
       formulas: 'Mes formules',
     },
+    labelChosen: (habit: string, label: string) => `${habit} : ${label} (fois par jour)`,
     sleepDuration: 'Durée de sommeil',
     timeInBed: 'Temps au lit',
     bedtime: 'Coucher',
@@ -2173,6 +2250,7 @@ export const fr: Messages = {
     describe: "Décrivez l'objectif (500 caractères au plus).",
     enterIntention: 'Écrivez votre intention (500 caractères au plus).',
     chooseAmbitiousRealistic: "Indiquez si l'objectif est ambitieux mais réaliste (oui ou non).",
+    answerRequirements: 'Répondez aux quatre questions (oui ou non).',
     chooseKind: "Choisissez si l'objectif est un processus ou un résultat.",
     chooseProgress: 'Choisissez la mesure de progression.',
     chooseSuccess: 'Choisissez la mesure de résultat.',
@@ -2716,6 +2794,7 @@ export const fr: Messages = {
       atThisPace: (value: string) => `À ce rythme : ${value} à la fin.`,
       noData: 'Pas encore de données.',
       ambitiousRealistic: (yes: boolean) => `La personne juge cet objectif ambitieux mais réaliste : ${yes ? 'oui' : 'non'}.`,
+      requirements: (answers: string) => `Ce qui est suivi, selon la personne : ${answers}.`,
       allTime: (since: string, reached: string) => `Toutes vos données avant le début (depuis le ${since}) : ${reached}`,
       allTimeDone: (measure: string, share: number, n: number, units: string) =>
         `${measure} a été fait ${share} % des ${units} (${n} ${units} avec des données).`,

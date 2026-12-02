@@ -31,7 +31,7 @@ describe('PersonalDataLog', () => {
   it('shows an empty state when there are no entries', async () => {
     render(<PersonalDataLog />)
 
-    expect(await screen.findByText('No entries yet. Log your first entry in Data Logging.')).toBeInTheDocument()
+    expect(await screen.findByText('No entries yet. Log your first entry on the Log page.')).toBeInTheDocument()
   })
 
   it('shows entries with all columns, newest first', async () => {
@@ -352,7 +352,7 @@ describe('PersonalDataLog', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: /^Delete Water/ }))
 
-      expect(await screen.findByText('No entries yet. Log your first entry in Data Logging.')).toBeInTheDocument()
+      expect(await screen.findByText('No entries yet. Log your first entry on the Log page.')).toBeInTheDocument()
       expect(screen.getByText(/^Deleted: Water/)).toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -470,7 +470,7 @@ describe('PersonalDataLog', () => {
       render(<PersonalDataLog />)
 
       await userEvent.click(await screen.findByRole('button', { name: /^Delete Screen time/ }))
-      expect(await screen.findByText('No entries yet. Log your first entry in Data Logging.')).toBeInTheDocument()
+      expect(await screen.findByText('No entries yet. Log your first entry on the Log page.')).toBeInTheDocument()
       expect((await db.externalSamples.get('st-9'))?.deletedAt).not.toBeNull()
 
       await userEvent.click(screen.getByRole('button', { name: 'Undo' }))

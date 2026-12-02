@@ -1,7 +1,7 @@
 {
   "name": "Personal Data Analyst",
   "short_name": "Data Analyst",
-  "description": "Private, offline-first personal data tracking.",
+  "description": "Log your habits and sleep, see how they change and what affects them. Your data stays private.",
   "theme_color": "#1e293b",
   "background_color": "#f8fafc",
   "display": "standalone",
