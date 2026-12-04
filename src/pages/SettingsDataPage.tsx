@@ -5,6 +5,8 @@ import { Capacitor } from '@capacitor/core'
 
 import { DataBackupPanel } from '../components/DataBackupPanel'
 import { DeleteAllDataPanel } from '../components/DeleteAllDataPanel'
+import { DemoDataNotice } from '../components/DemoDataNotice'
+import { db } from '../database/db'
 import { DeletedDataPanel } from '../components/DeletedDataPanel'
 import { DeviceImportOffNote, DeviceImportSwitchesPanel } from '../components/DeviceImportSwitchesPanel'
 import { DisplayTimezoneSettings } from '../components/DisplayTimezoneSettings'
@@ -29,6 +31,7 @@ import type { SyncController } from '../sync/syncController'
 
 // Android app only: Health Connect and screen-time import on the phone.
 const DeviceHealthConnectImportPanel = lazy(() => import('../components/DeviceHealthConnectImportPanel'))
+const CheckInPanel = lazy(() => import('../components/CheckInPanel'))
 const DeviceScreenTimeImportPanel = lazy(() => import('../components/DeviceScreenTimeImportPanel'))
 const PhoneContactImportPanel = lazy(() => import('../components/crm/PhoneContactImportPanel'))
 const HealthDataImportPanel = lazy(() => import('../components/HealthDataImportPanel'))
@@ -86,6 +89,8 @@ export function SettingsDataPage({
         {/* What needs a connection (UX audit 2026-12-01). */}
         <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{t.internet}</p>
 
+        <DemoDataNotice database={db} variant="settings" onRemoved={reloadAfterExternalChange} />
+
         <Suspense fallback={<p className="text-sm text-slate-500">{t.loadingSync}</p>}>
           <SyncPanel
             backend={syncBackend}
@@ -110,6 +115,15 @@ export function SettingsDataPage({
         <SettingsGroup title={messages().features.groupTitle} description={messages().features.groupDescription}>
           <FeaturesPanel />
         </SettingsGroup>
+
+        {/* Mood check-in notifications (Phase 2): the Android app only. */}
+        {isAndroid && (
+          <SettingsGroup title={messages().checkIns.groupTitle} description={messages().checkIns.groupDescription}>
+            <Suspense fallback={null}>
+              <CheckInPanel onDataChanged={reloadAfterExternalChange} />
+            </Suspense>
+          </SettingsGroup>
+        )}
 
         {/* The web version only: the Android app is already installed. */}
         {!Capacitor.isNativePlatform() && (
@@ -242,6 +256,11 @@ export function SettingsDataPage({
                 sleepImporter.resetAfterDeletion()
                 const { clearCapturedHistory } = await import('../screenTime/usageStatsPlugin')
                 await clearCapturedHistory()
+                // Check-ins: off, settings and taps not yet saved removed.
+                const { clearCheckInSettings } = await import('../checkIns/checkInSettings')
+                clearCheckInSettings()
+                const { clearCheckInsOnPhone } = await import('../checkIns/checkInPlugin')
+                await clearCheckInsOnPhone()
               }
               if (syncBackend) {
                 // Signs out this device only. The session is removed locally

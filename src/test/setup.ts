@@ -2,8 +2,11 @@ import 'fake-indexeddb/auto'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, beforeEach } from 'vitest'
 
+import { REVIEW_CHOICES_STORAGE_KEY } from '../review/reviewChoices'
 import { DASHBOARD_VIEW_STORAGE_KEY } from '../settings/dashboardView'
 import { FEATURES_STORAGE_KEY, resetFeaturesCache } from '../settings/features'
+import { SUB_TABS_STORAGE_KEY } from '../settings/subTabs'
+import { VOICE_BUTTON_STORAGE_KEY } from '../settings/voiceButton'
 import { WELCOME_DONE_KEY } from '../settings/welcome'
 
 // jsdom has no ResizeObserver; Recharts' ResponsiveContainer needs one.
@@ -40,4 +43,9 @@ afterEach(() => {
   resetFeaturesCache()
   // The Dashboard's remembered period starts from the default in each test.
   globalThis.localStorage?.removeItem(DASHBOARD_VIEW_STORAGE_KEY)
+  // Remembered sub-tabs and the voice-button switch: defaults in each test.
+  globalThis.localStorage?.removeItem(SUB_TABS_STORAGE_KEY)
+  globalThis.localStorage?.removeItem(VOICE_BUTTON_STORAGE_KEY)
+  // The review sheet's remembered ticks.
+  globalThis.localStorage?.removeItem(REVIEW_CHOICES_STORAGE_KEY)
 })

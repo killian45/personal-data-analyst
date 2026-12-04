@@ -957,6 +957,12 @@ docs/HEALTH_DATA_PLAN.md and docs/YNAB_PLAN.md)
   computer that sees summaries only, with conversations kept on the
   computer.
 
+Navigation (user decision 2026-12-03): main menu Log (sub-tabs Log,
+History) · Dashboard (Overview, Analysis, Goals) · CRM · Settings & Data
+(gear icon). It fits on one line on a phone in English and French. The
+last sub-tab of Log and of Dashboard is remembered per device. The app
+opens on Log.
+
 Voice logging on Android (user decision 2026-11-29; steps and
 conventions in docs/VOICE_LOGGING_PLAN.md, each step approved separately)
 
@@ -991,6 +997,73 @@ conventions in docs/VOICE_LOGGING_PLAN.md, each step approved separately)
   / "parce que …" saved as the entry's comment; habit names given to the
   recogniser as hints; start–end times for stopwatch sessions; several
   labels at once.
+- A per-device switch "Show the voice button" (on by default, Settings &
+  Data → Features) hides the voice panel on the Log page; the "Log by
+  voice" shortcut still works. On phones the panel is a compact row whose
+  options open on demand.
+
+Check-in notifications (user decision 2026-12-03, extended 2026-12-04)
+
+- Android app only, off by default, set per device in Settings & Data: a
+  list of up to 8 existing habits, each with its own 1–4 times a day
+  (local time). Number habits: five button values (default 1–5); label
+  habits: up to five of their labels; checkbox habits: one "Done" button.
+- At each time a notification for that habit asks for the value (also on
+  a paired watch where the phone's buttons are shown). A tap logs the
+  value at the time of the tap, without opening the app, and dismisses
+  the notification. Each habit has its own notification: a new check-in
+  replaces only an unanswered one of the same habit. An unanswered
+  notification disappears after 3 hours; a check-in more than 2 hours
+  late is skipped.
+- Taps are kept on the phone until they are saved as ordinary entries of
+  their habit (shown as "Check-in" in History). Each tap has a stable
+  identifier, so it is never saved twice; taps that cannot be saved are
+  kept and shown, never discarded silently.
+- The notification permission is asked only when the feature is turned
+  on. Turning it off cancels all future check-ins on that device.
+
+Review sheet (user decision 2026-12-04)
+
+- Dashboard → Review: a one-page summary of a chosen period (default: the
+  last full calendar quarter; or any dates), made on the device without
+  AI; nothing is sent anywhere unless the user shares it.
+- The user ticks the measures and goals to include (remembered per
+  device); only those appear. For each measure: the value for the period
+  (average per day or night with data; for checkbox habits, the share of
+  days done), the days with data out of the days in the period, and the
+  change versus the previous period (the previous calendar quarter for a
+  quarter, otherwise the period of equal length just before) and versus
+  the same dates one year earlier when that period has data. When a
+  period has fewer than 5 days with data, the sheet says there is not
+  enough data instead of showing a change. Missing days are never counted
+  as zero; wording is descriptive only.
+- For a ticked goal: its dates, status and whether its target is met so
+  far. The user's comments from the period for the ticked habits can be
+  added (off by default).
+- Shown in the app, printable (browser print; Android print service),
+  exportable as a Markdown file and shareable (Android share sheet); all
+  three show the same figures. English and French.
+
+Starter habits and demo data (user decision 2026-12-04)
+
+- The welcome screen (new devices only) offers six optional starter habits
+  (Mood, Energy, Water, Exercise, Meditated, Feeling), none ticked, with a
+  hint to pick three at most; only the ticked ones are created.
+- "Try with demo data" on the welcome screen (only when the device has no
+  data) creates four demo habits and made-up entries and nights from the
+  start of the quarter before the last full quarter until yesterday (about
+  6 to 9 months, so the review sheet shows a quarter and its comparison;
+  user decision 2026-12-04), with missing days, all marked as demo
+  (identifiers starting with
+  "demo-", shown as "Demo" in History), and shows a "Demo data" banner on
+  every page. The demo option never appears on a device that has data.
+- While demo data is on a device, sync is paused there: the device cannot
+  be linked and nothing is uploaded; real entries made meanwhile are
+  uploaded after the demo data is removed.
+- "Remove demo data" (banner and Settings & Data, with an in-page
+  confirmation) deletes only the demo habits, entries and nights, in one
+  step; real entries logged into a demo habit are kept in a new habit of
+  the same name; every other record stays.
 
 App usage log (user decision 2026-11-29)
 

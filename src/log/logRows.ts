@@ -1,4 +1,6 @@
 import { sleepSessionZone } from '../database/sleepSessions'
+import { isCheckInEntry } from '../checkIns/checkInEntry'
+import { isDemoId } from '../demo/demoData'
 import type {
   DataSource,
   Entry,
@@ -153,7 +155,8 @@ export function toLogRow(
     valueLabel: value.label,
     sortValue: value.sort,
     unit: habit.type === 'number' ? (habit.unit ?? '') : '',
-    sourceLabel: sourceLabel(entry.source),
+    // Taps on a check-in notification (Phase 2) are told apart from "App opened".
+    sourceLabel: isDemoId(entry.id) ? messages().labels.sources.demo : isCheckInEntry(entry) ? messages().labels.sources.checkIn : sourceLabel(entry.source),
     comment: entry.comment ?? '',
   }
 }
@@ -195,7 +198,7 @@ export function toSleepLogRow(
     valueLabel: messages().logRows.inBed(formatDuration(durationMs)),
     sortValue: durationMs,
     unit: '',
-    sourceLabel: sourceLabel(session.source),
+    sourceLabel: isDemoId(session.id) ? messages().labels.sources.demo : sourceLabel(session.source),
     comment: session.comment ?? '',
   }
 }

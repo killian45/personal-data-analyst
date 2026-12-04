@@ -137,3 +137,39 @@ button:disabled {
   .bg-amber-50 { background-color: var(--color-amber-950); }
   .border-amber-200 { border-color: var(--color-amber-900); }
 }
+
+/*
+ * Printing (review sheet, Phase 3, 2026-12-04): when an element marked
+ * data-print-only is on the page, only it is printed, in black on white
+ * (also in dark mode), without the menus and buttons around it.
+ */
+@media print {
+  body:has([data-print-only]) * {
+    visibility: hidden;
+  }
+
+  /* Same "body:has(…)" start as the rule above, so this one wins (more specific). */
+  body:has([data-print-only]) [data-print-only],
+  body:has([data-print-only]) [data-print-only] * {
+    visibility: visible;
+    color: #000 !important;
+    background: transparent !important;
+    border-color: #999 !important;
+    box-shadow: none !important;
+  }
+
+  [data-print-only] {
+    position: absolute;
+    inset: 0 0 auto 0;
+    padding: 0 !important;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  [data-print-hidden] {
+    display: none !important;
+  }
+}

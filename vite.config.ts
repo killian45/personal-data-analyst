@@ -3,10 +3,19 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
+import { addCspMeta, readMetaPolicy } from './src/server/cspMeta.node.ts'
 import { readPublicHeaders } from './src/server/headers.node.ts'
 
 export default defineConfig({
   plugins: [
+    // Builds only: the security policy as a <meta> tag (src/server/cspMeta.node.ts).
+    // Not in "npm run dev", whose live reload needs an inline script.
+    {
+      name: 'pda-csp-meta',
+      apply: 'build',
+      // Right after the charset line, before any script.
+      transformIndexHtml: (html) => addCspMeta(html, readMetaPolicy()),
+    },
     react(),
     tailwindcss(),
     VitePWA({

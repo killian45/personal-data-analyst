@@ -14,7 +14,9 @@ import {
 import { NEW_PERSON_FEATURES, setFeatures, type FeatureSwitches } from '../settings/features'
 import { isAppleMobile } from '../platform/appleMobile'
 import { markWelcomeDone } from '../settings/welcome'
-import { deviceReportsTimezone, getDeviceTimezone, saveFallbackTimezone } from '../time/time'
+import { createDemoData } from '../demo/demoData'
+import { createStarterHabits, STARTER_HABITS, type StarterHabit } from '../demo/starterHabits'
+import { deviceReportsTimezone, formatInTimezone, getDeviceTimezone, saveFallbackTimezone } from '../time/time'
 
 import { FeatureChoices } from './FeaturesPanel'
 import { SyncServerSettings } from './SyncServerSettings'
@@ -23,12 +25,13 @@ import { TimezoneField } from './TimezoneField'
 interface WelcomeScreenProps {
   database: PersonalDataDatabase
   /** Called when the person finishes (the app is shown). */
-  onDone: () => void
+  /** 'demo' when the person chose demo data (the app then opens the Dashboard). */
+  onDone: (how?: 'demo') => void
   /** Restarts the app (language change, new server); replaced in tests. */
   restart?: () => void
 }
 
-const STEPS = 4
+const STEPS = 5
 const primary =
   'rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'
 const secondary = 'rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100'
@@ -47,6 +50,10 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
   const [server, setServer] = useState<'local' | 'own'>('local')
   const [timezone, setTimezone] = useState(getDeviceTimezone)
   const [tourCard, setTourCard] = useState(0)
+  // Starter habits: none ticked (spec "Starter habits and demo data").
+  const [starters, setStarters] = useState<StarterHabit[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const knowsTimezone = deviceReportsTimezone()
 
   function saveChoices() {
@@ -54,10 +61,44 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
     if (!knowsTimezone) saveFallbackTimezone(timezone)
   }
 
-  function finish() {
+  /** Creates the ticked starter habits; false (with a message) if that failed. */
+  async function createStarters(): Promise<boolean> {
+    setError(null)
+    setBusy(true)
+    try {
+      await createStarterHabits(starters)
+      return true
+    } catch (caught) {
+      console.error('Starter habits could not be created:', caught)
+      setError(t.starterFailed)
+      setBusy(false)
+      return false
+    }
+  }
+
+  async function finish() {
+    if (busy || !(await createStarters())) return
     saveChoices()
     markWelcomeDone()
     onDone()
+  }
+
+  async function startDemo() {
+    setError(null)
+    setBusy(true)
+    try {
+      const zone = knowsTimezone ? getDeviceTimezone() : timezone
+      await createDemoData(database, formatInTimezone(new Date().toISOString(), zone, 'yyyy-MM-dd'), zone)
+    } catch (caught) {
+      console.error('Demo data could not be created:', caught)
+      setError(t.demoFailed)
+      setBusy(false)
+      return
+    }
+    // Every feature on, data on this device only (sync stays paused while demo data exists).
+    saveChoices()
+    markWelcomeDone()
+    onDone('demo')
   }
 
   function chooseLanguage(language: Language) {
@@ -115,6 +156,22 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
           </div>
         )}
 
+        {step === 1 && (
+          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <h2 className="font-semibold">{t.demoTitle}</h2>
+            <p className="text-sm text-slate-600">{t.demoText}</p>
+            <button type="button" className={secondary} disabled={busy} onClick={() => void startDemo()}>
+              {t.demoButton}
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
         {step === 2 && (
           <div className="space-y-4">
             <h2 className="text-lg font-semibold">{t.featuresTitle}</h2>
@@ -124,6 +181,32 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
         )}
 
         {step === 3 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-semibold">{t.starterTitle}</h2>
+            <p className="text-sm text-slate-600">{t.starterIntro}</p>
+            <ul className="space-y-2">
+              {STARTER_HABITS.map((key) => (
+                <li key={key}>
+                  <label className="flex cursor-pointer items-start gap-3 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={starters.includes(key)}
+                      onChange={(event) => setStarters(event.target.checked ? STARTER_HABITS.filter((item) => item === key || starters.includes(item)) : starters.filter((item) => item !== key))}
+                    />
+                    <span>
+                      <span className="font-medium">{t.starterHabits[key].name}</span>
+                      <span className="text-slate-500"> · {t.starterHabits[key].help}</span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {starters.length > 3 && <p className="text-xs text-slate-500">{t.starterMany}</p>}
+          </div>
+        )}
+
+        {step === 4 && (
           <div className="space-y-4">
             <h2 className="text-lg font-semibold">{t.serverTitle}</h2>
             <fieldset className="space-y-3">
@@ -149,16 +232,18 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
                 database={database}
                 restart={() => {
                   // The choices are kept: the app restarts with the new server, already set up.
-                  saveChoices()
-                  markWelcomeDone()
-                  restart()
+                  void createStarters().then(() => {
+                    saveChoices()
+                    markWelcomeDone()
+                    restart()
+                  })
                 }}
               />
             )}
           </div>
         )}
 
-        {step === 4 && tour && (
+        {step === 5 && tour && (
           <div className="space-y-4">
             <h2 className="text-lg font-semibold">{t.tourTitle}</h2>
             <div className="rounded-xl bg-slate-50 p-4" aria-live="polite">
@@ -174,28 +259,28 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
             <button
               type="button"
               className={secondary}
-              onClick={() => (step === 4 && tourCard > 0 ? setTourCard(tourCard - 1) : setStep(step - 1))}
+              onClick={() => (step === 5 && tourCard > 0 ? setTourCard(tourCard - 1) : setStep(step - 1))}
             >
               {t.back}
             </button>
           )}
-          {step < 4 && (
+          {step < 5 && (
             <button type="button" className={primary} onClick={() => setStep(step + 1)}>
               {t.next}
             </button>
           )}
-          {step === 4 && tourCard < t.tour.length - 1 && (
+          {step === 5 && tourCard < t.tour.length - 1 && (
             <>
               <button type="button" className={primary} onClick={() => setTourCard(tourCard + 1)}>
                 {t.next}
               </button>
-              <button type="button" className={secondary} onClick={finish}>
+              <button type="button" className={secondary} onClick={() => void finish()}>
                 {t.skip}
               </button>
             </>
           )}
-          {step === 4 && tourCard === t.tour.length - 1 && (
-            <button type="button" className={primary} onClick={finish}>
+          {step === 5 && tourCard === t.tour.length - 1 && (
+            <button type="button" className={primary} onClick={() => void finish()}>
               {t.start}
             </button>
           )}

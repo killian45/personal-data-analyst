@@ -385,3 +385,67 @@ describe('VoiceLogPanel — "Log by voice" shortcut', () => {
     expect(plugin.listen).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('VoiceLogPanel — "Show the voice button" off (per device)', () => {
+  it('shows nothing while idle; the shortcut still records, then the saved message stays alone', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const { container, rerender } = render(<VoiceLogPanel habits={HABITS} onSave={onSave} showButton={false} />)
+    expect(container).toBeEmptyDOMElement()
+    expect(screen.queryByRole('button', { name: /log by voice/i })).not.toBeInTheDocument()
+
+    rerender(<VoiceLogPanel habits={HABITS} onSave={onSave} showButton={false} startRequest={1} />)
+    expect(await screen.findByText('Check before saving')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save 2 entries' }))
+
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved 2 entries.')
+    expect(screen.queryByRole('button', { name: /log by voice/i })).not.toBeInTheDocument()
+  })
+
+  it('a blocked shortcut recording explains why and can be closed', async () => {
+    plugin.checkMicrophonePermission.mockResolvedValue('denied')
+    plugin.requestMicrophonePermission.mockResolvedValue('denied')
+    const user = userEvent.setup()
+    const { container } = render(<VoiceLogPanel habits={HABITS} onSave={vi.fn()} showButton={false} startRequest={1} />)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('VoiceLogPanel — compact on phones', () => {
+  const realMatchMedia = window.matchMedia
+  beforeEach(() => {
+    // A phone held upright: narrower than 640 px.
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    window.matchMedia = realMatchMedia
+  })
+
+  it('shows the button and "Voice options"; the options open on demand', async () => {
+    const user = userEvent.setup()
+    render(<VoiceLogPanel habits={HABITS} onSave={vi.fn()} />)
+    expect(screen.getByRole('button', { name: /log by voice/i })).toBeInTheDocument()
+    const options = screen.getByRole('button', { name: 'Voice options' })
+    expect(options).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Speech language')).not.toBeInTheDocument()
+
+    await user.click(options)
+    expect(options).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByLabelText('Speech language')).toBeInTheDocument()
+  })
+
+  it('on larger screens the options are shown at once (no "Voice options" button)', () => {
+    window.matchMedia = realMatchMedia
+    render(<VoiceLogPanel habits={HABITS} onSave={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Voice options' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Speech language')).toBeInTheDocument()
+  })
+})

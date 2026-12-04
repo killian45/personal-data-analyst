@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { checkPublicBuild } from './checkPublicBuild.node.ts'
+import { addCspMeta, cspForMeta, hasCspMeta, readMetaPolicy, stripCspMeta } from './cspMeta.node.ts'
 import { parseHeaders, readPublicHeaders } from './headers.node.ts'
 import { EXCLUDED, personalPatterns, publicFiles, scanForPersonalInformation } from './publicCopy.node.ts'
 
@@ -18,6 +19,8 @@ function tempDir(): string {
 afterEach(() => {
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
+
+const META = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'">`
 
 describe('security headers of the public web version (sharing plan S6, finding A7)', () => {
   const headers = readPublicHeaders()
@@ -56,7 +59,7 @@ describe('public build check', () => {
   }
 
   it('passes a clean build', () => {
-    const dir = build({ 'index.html': '<script type="module" src="/assets/a.js"></script>', 'assets/a.js': 'x="https://abcdefgh.supabase.co"', _headers: '/*' })
+    const dir = build({ 'index.html': `${META}<script type="module" src="/assets/a.js"></script>`, 'assets/a.js': 'x="https://abcdefgh.supabase.co"', _headers: '/*' })
     expect(checkPublicBuild(dir)).toEqual([])
   })
 
@@ -68,6 +71,45 @@ describe('public build check', () => {
     expect(problems.some((problem) => problem.includes('Supabase project address'))).toBe(true)
     expect(problems.some((problem) => problem.includes('inline script'))).toBe(true)
     expect(problems.some((problem) => problem.includes('_headers'))).toBe(true)
+    expect(problems.some((problem) => problem.includes('security policy tag'))).toBe(true)
+  })
+
+  it('inside the APK, the tag must be absent (removed from the Android copy)', () => {
+    const files = { 'assets/a.js': 'x=1', _headers: '/*' }
+    expect(checkPublicBuild(build({ ...files, 'index.html': '<script type="module" src="/assets/a.js"></script>' }), 'android')).toEqual([])
+    const kept = checkPublicBuild(build({ ...files, 'index.html': `${META}<script type="module" src="/assets/a.js"></script>` }), 'android')
+    expect(kept).toEqual([expect.stringContaining('must be removed from the Android copy')])
+  })
+})
+
+describe('security policy tag in every web build (security review finding 4)', () => {
+  it('is the header policy without what a tag cannot use', () => {
+    const header = readPublicHeaders()['Content-Security-Policy']
+    const meta = readMetaPolicy()
+    expect(header).toContain("frame-ancestors 'none'")
+    expect(meta).not.toContain('frame-ancestors')
+    expect(meta).toBe(header.split(';').map((part) => part.trim()).filter((part) => !part.startsWith('frame-ancestors')).join('; '))
+    expect(cspForMeta("default-src 'self'; sandbox; report-uri /x; img-src data:")).toBe("default-src 'self'; img-src data:")
+  })
+
+  it('is added right after the charset line, before any script', () => {
+    const html = '<html>\n  <head>\n    <meta charset="UTF-8" />\n    <title>x</title>\n    <script type="module" src="/a.js"></script>\n  </head>\n</html>\n'
+    const added = addCspMeta(html, "default-src 'self'")
+    expect(added.indexOf('Content-Security-Policy')).toBeGreaterThan(added.indexOf('charset'))
+    expect(added.indexOf('Content-Security-Policy')).toBeLessThan(added.indexOf('<script'))
+    expect(hasCspMeta(added)).toBe(true)
+    expect(stripCspMeta(added)).toBe(html)
+    expect(() => addCspMeta('<head></head>', 'x')).toThrow()
+  })
+
+  it('is removed from the Android copy, and only that tag', () => {
+    const html = `<!doctype html>\n<html>\n  <head>\n    ${META}\n    <meta charset="UTF-8" />\n    <script type="module" src="/a.js"></script>\n  </head>\n</html>\n`
+    expect(hasCspMeta(html)).toBe(true)
+    const stripped = stripCspMeta(html)
+    expect(hasCspMeta(stripped)).toBe(false)
+    expect(stripped).toContain('<meta charset="UTF-8" />')
+    expect(stripped).toContain('<script type="module" src="/a.js"></script>')
+    expect(stripCspMeta(stripped)).toBe(stripped)
   })
 })
 

@@ -162,6 +162,43 @@ function buildEntry(
   } as Entry
 }
 
+/**
+ * A new manual entry record with a given identifier, checked exactly like
+ * createEntry (value against the habit type, times, timezone). Not saved:
+ * the caller adds it in its own transaction (demo data, which needs
+ * identifiers starting with "demo-").
+ */
+export function newEntryRecord(
+  habit: Habit,
+  input: { id: string; value: EntryValue | null; occurredStart: string; occurredEnd?: string | null; timezone: string },
+  now: string,
+): Entry {
+  const timing: EntryTiming = habit.type === 'stopwatch'
+    ? resolveStopwatchTiming(input.value, input.occurredStart, input.occurredEnd)
+    : {
+        value: validateEntryValue(habit, input.value),
+        occurredStart: normalizeTimestamp(input.occurredStart),
+        occurredEnd: null,
+      }
+  return buildEntry(
+    {
+      id: input.id,
+      habitId: habit.id,
+      occurredStart: timing.occurredStart,
+      timezone: validateTimezone(input.timezone),
+      comment: null,
+      source: 'manual' satisfies DataSource,
+      externalId: null,
+      ...initialSyncFields(),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+    },
+    habit,
+    timing,
+  )
+}
+
 /** An identifier given by the app for its own entries: 1 to 200 characters. */
 function validateExternalId(externalId: unknown): string {
   if (typeof externalId !== 'string' || externalId.trim().length === 0 || externalId.length > 200) {

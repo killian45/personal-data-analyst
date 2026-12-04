@@ -24,6 +24,7 @@ vi.mock('../components/HealthDataImportPanel', () => ({ default: stub('phone act
 vi.mock('../components/DeviceScreenTimeImportPanel', () => ({ default: stub('phone screen time') }))
 vi.mock('../components/crm/PhoneContactImportPanel', () => ({ default: stub('phone contacts') }))
 vi.mock('../components/YnabPanel', () => ({ default: stub('ynab') }))
+vi.mock('../components/CheckInPanel', () => ({ default: stub('check-ins') }))
 vi.mock('../components/SyncPanel', () => ({ SyncPanel: stub('sync') }))
 vi.mock('../components/HealthConnectImportPanel', () => ({ HealthConnectImportPanel: stub('health connect file') }))
 vi.mock('../components/ScreenTimeImportPanel', () => ({ ScreenTimeImportPanel: stub('screen time file') }))
@@ -152,5 +153,19 @@ describe('computer app', () => {
     expect(screen.getByText('[screen time file]')).toBeInTheDocument()
     expect(screen.getByText('[location file]')).toBeInTheDocument()
     expect(screen.queryByText('[phone sleep]')).not.toBeInTheDocument()
+  })
+})
+
+describe('Mood check-ins (Phase 2)', () => {
+  it('a Settings section in the Android app only', async () => {
+    const { unmount } = renderPage()
+    expect(screen.getByText('Check-ins (notifications)')).toBeInTheDocument()
+    expect(await screen.findByText('[check-ins]')).toBeInTheDocument()
+    unmount()
+
+    platform.name = 'web'
+    renderPage()
+    expect(screen.queryByText('Check-ins (notifications)')).not.toBeInTheDocument()
+    expect(screen.queryByText('[check-ins]')).not.toBeInTheDocument()
   })
 })

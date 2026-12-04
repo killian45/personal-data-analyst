@@ -12,6 +12,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(ContactsReaderPlugin.class);
         registerPlugin(SpeechInputPlugin.class);
         registerPlugin(SpeechOutputPlugin.class);
+        registerPlugin(CheckInPlugin.class);
+        registerPlugin(PagePrintPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

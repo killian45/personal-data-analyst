@@ -9,6 +9,12 @@ import { getSettingValue, putSetting } from './database/settings'
 import { createEntry } from './database/entries'
 import { createHabit } from './database/habits'
 
+/** History is a sub-tab of Log: open Log in the main menu first. */
+async function openHistory() {
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Log' }))
+  await userEvent.click(screen.getByRole('button', { name: 'History' }))
+}
+
 /**
  * Whole-application tests: they check that the pages are connected to
  * the main navigation, not only that each component works on its own.
@@ -27,6 +33,54 @@ describe('App navigation', () => {
     await db.delete()
   })
 
+  it('main menu: Log, Dashboard, CRM and a named gear; sub-tabs; the current page is marked', async () => {
+    render(<App />)
+    const main = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(main).getAllByRole('button').map((button) => button.textContent)).toEqual(['Log', 'Dashboard', 'CRM', 'Settings & Data'])
+
+    // Opens on Log › Log.
+    expect(await screen.findByRole('heading', { name: 'Your habits' })).toBeInTheDocument()
+    expect(within(main).getByRole('button', { name: 'Log' })).toHaveAttribute('aria-current', 'page')
+    const logPages = screen.getByRole('navigation', { name: 'Log pages' })
+    expect(within(logPages).getByRole('button', { name: 'Log' })).toHaveAttribute('aria-current', 'page')
+    expect(within(logPages).getByRole('button', { name: 'History' })).not.toHaveAttribute('aria-current')
+
+    await userEvent.click(within(main).getByRole('button', { name: 'Dashboard' }))
+    const dashboardPages = screen.getByRole('navigation', { name: 'Dashboard pages' })
+    expect(within(dashboardPages).getAllByRole('button').map((button) => button.textContent)).toEqual(['Overview', 'Analysis', 'Goals', 'Review'])
+    expect(within(dashboardPages).getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('navigation', { name: 'Log pages' })).not.toBeInTheDocument()
+  })
+
+  it('remembers the last sub-tab of Log and Dashboard, also after a restart; the app still opens on Log', async () => {
+    const { unmount } = render(<App />)
+    const main = () => screen.getByRole('navigation', { name: 'Main navigation' })
+    await screen.findByRole('heading', { name: 'Your habits' })
+
+    await userEvent.click(within(main()).getByRole('button', { name: 'Dashboard' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Analysis' }))
+    await openHistory()
+    await userEvent.click(within(main()).getByRole('button', { name: 'Dashboard' }))
+    expect(await screen.findByText(/Do two of your measures move together/)).toBeInTheDocument()
+    await userEvent.click(within(main()).getByRole('button', { name: 'Log' }))
+    expect(screen.getByRole('button', { name: 'History' })).toHaveAttribute('aria-current', 'page')
+
+    unmount()
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Your habits' })).toBeInTheDocument()
+    await userEvent.click(within(main()).getByRole('button', { name: 'Dashboard' }))
+    expect(await screen.findByText(/Do two of your measures move together/)).toBeInTheDocument()
+  })
+
+  it('without CRM and Goals: no CRM tab, no Goals sub-tab', async () => {
+    setFeatures({ crm: false, goals: false })
+    render(<App />)
+    const main = screen.getByRole('navigation', { name: 'Main navigation' })
+    expect(within(main).getAllByRole('button').map((button) => button.textContent)).toEqual(['Log', 'Dashboard', 'Settings & Data'])
+    await userEvent.click(within(main).getByRole('button', { name: 'Dashboard' }))
+    expect(within(screen.getByRole('navigation', { name: 'Dashboard pages' })).getAllByRole('button').map((button) => button.textContent)).toEqual(['Overview', 'Analysis', 'Review'])
+  })
+
   it('shows an entry logged on the Log page in History', async () => {
     await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
 
@@ -37,7 +91,7 @@ describe('App navigation', () => {
     await userEvent.type(input, '750{Enter}')
     expect(await screen.findByText(/^Saved for/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
 
     expect(screen.queryByText(/will be implemented/)).not.toBeInTheDocument()
     expect(await screen.findByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
@@ -96,7 +150,7 @@ describe('App navigation', () => {
   it('shows the empty state on the Personal Data Log page without entries', async () => {
     render(<App />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
 
     expect(
       await screen.findByText('No entries yet. Log your first entry on the Log page.'),
@@ -125,7 +179,7 @@ describe('App navigation', () => {
 
     render(<App />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     const [, body] = await screen.findAllByRole('rowgroup')
     expect(within(body).getByRole('row')).toHaveTextContent('08:00')
     expect(screen.getByText(/Times shown in the timezone where each entry happened/)).toBeInTheDocument()
@@ -141,7 +195,7 @@ describe('App navigation', () => {
     expect(await screen.findByText('Display timezone saved.')).toBeInTheDocument()
     expect((await db.settings.get('displayTimezone'))?.value).toBe('Europe/Paris')
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
 
     expect(await screen.findByText(/Times shown in Europe\/Paris/)).toBeInTheDocument()
     const [, newBody] = screen.getAllByRole('rowgroup')
@@ -159,7 +213,7 @@ describe('App navigation', () => {
     await userEvent.type(await screen.findByLabelText('Value for Water'), '500{Enter}')
     await screen.findByText(/^Saved for/)
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     await userEvent.click(await screen.findByRole('button', { name: /^Edit Water/ }))
 
     const value = screen.getByLabelText('Value (ml)')
@@ -186,7 +240,7 @@ describe('App navigation', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save session' }))
     await screen.findByText(/^Saved a 1 h 00 min session/)
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     await userEvent.click(await screen.findByRole('button', { name: /^Edit Reading/ }))
 
     expect(screen.getByLabelText('Start: time (24-hour)')).toBeInTheDocument()
@@ -241,7 +295,7 @@ describe('App navigation', () => {
     expect(screen.queryByText('Gym')).not.toBeInTheDocument()
 
     // Delete the Water entry in the Personal Data Log.
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     await userEvent.click(await screen.findByRole('button', { name: /^Delete Water/ }))
     await screen.findByText('No entries yet. Log your first entry on the Log page.')
 
@@ -257,7 +311,7 @@ describe('App navigation', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Restore entry Water/ }))
     await screen.findByText(/^Restored: Water/)
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     expect(await screen.findByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
 
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Log' }))
@@ -294,7 +348,7 @@ describe('App navigation', () => {
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Log' }))
     expect(await screen.findByLabelText('Value for Water')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     expect(await screen.findByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
     expect(screen.getByText('750')).toBeInTheDocument()
   })
@@ -333,7 +387,7 @@ describe('App navigation', () => {
     expect(await screen.findByText(/^Saved: .* \(8 h 00 min in bed\)\.$/)).toBeInTheDocument()
     expect(await db.sleepSessions.count()).toBe(1)
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     expect(await screen.findByText('8 h 00 min in bed')).toBeInTheDocument()
   })
 
@@ -420,7 +474,7 @@ describe('App navigation', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Import 1 sleep session' }))
     expect(await screen.findByText('Imported 1 sleep session.')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'History' }))
+    await openHistory()
     expect(await screen.findByText('Health Connect')).toBeInTheDocument()
   })
 })

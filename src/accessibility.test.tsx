@@ -57,29 +57,34 @@ describe('accessibility (axe-core)', () => {
 
     render(<App />)
     await screen.findByLabelText('Value for Water')
-    const nav = screen.getByRole('navigation', { name: 'Main navigation' })
+    // [menu, button]: main menu, or the sub-menu of Log / Dashboard.
+    const open = (menu: string, name: string) =>
+      userEvent.click(within(screen.getByRole('navigation', { name: menu })).getByRole('button', { name }))
 
-    const pages: [string, () => Promise<unknown>][] = [
-      ['Log', () => screen.findByRole('heading', { name: 'Your habits' })],
-      ['Dashboard', () => screen.findByRole('button', { name: '30 days' })],
-      ['Analysis', () => screen.findByText(/Do two of your measures move together/)],
-      ['Goals', () => screen.findByRole('button', { name: 'Add a goal' })],
-      ['CRM', () => screen.findByRole('heading', { level: 2, name: /CRM|contacts/i })],
-      ['History', () => screen.findByText(/^Showing 1–1 of 1 entry/)],
-      ['Settings & Data', () => screen.findByText(/^Everything works without internet/)],
+    const pages: [string, string, () => Promise<unknown>][] = [
+      ['Main navigation', 'Log', () => screen.findByRole('heading', { name: 'Your habits' })],
+      ['Log pages', 'History', () => screen.findByText(/^Showing 1–1 of 1 entry/)],
+      ['Main navigation', 'Dashboard', () => screen.findByRole('button', { name: '30 days' })],
+      ['Dashboard pages', 'Analysis', () => screen.findByText(/Do two of your measures move together/)],
+      ['Dashboard pages', 'Goals', () => screen.findByRole('button', { name: 'Add a goal' })],
+      ['Dashboard pages', 'Review', () => screen.findByText(/^What to include/)],
+      ['Main navigation', 'CRM', () => screen.findByRole('heading', { level: 2, name: /CRM|contacts/i })],
+      ['Main navigation', 'Settings & Data', () => screen.findByText(/^Everything works without internet/)],
     ]
     const found: string[] = []
-    for (const [name, ready] of pages) {
-      await userEvent.click(within(nav).getByRole('button', { name }))
+    for (const [menu, name, ready] of pages) {
+      await open(menu, name)
       await ready()
       for (const problem of await violations()) found.push(`${name} → ${problem}`)
     }
 
     // The create-habit form and a goal form, opened.
-    await userEvent.click(within(nav).getByRole('button', { name: 'Log' }))
+    await open('Main navigation', 'Log')
+    await open('Log pages', 'Log')
     await userEvent.click(await screen.findByRole('button', { name: '＋ Create a habit' }))
     for (const problem of await violations()) found.push(`Create a habit → ${problem}`)
-    await userEvent.click(within(nav).getByRole('button', { name: 'Goals' }))
+    await open('Main navigation', 'Dashboard')
+    await open('Dashboard pages', 'Goals')
     await userEvent.click(await screen.findByRole('button', { name: 'Add a goal' }))
     for (const problem of await violations()) found.push(`Add a goal → ${problem}`)
 

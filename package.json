@@ -26,7 +26,8 @@
     "android:build": "npm run android:sync && cd android && JAVA_HOME=$HOME/.jdks/jdk-21.0.13+9 ANDROID_HOME=$HOME/Android/Sdk ./gradlew assembleDebug",
     "android:install": "npm run android:build && adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
     "android:create-key": "sh scripts/android/create-key.sh",
-    "android:release": "sh scripts/android/release.sh"
+    "android:release": "sh scripts/android/release.sh",
+    "capacitor:copy:after": "node src/server/cspMeta.node.ts strip"
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

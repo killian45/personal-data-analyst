@@ -23,6 +23,7 @@
  *   consistent; remaining changes stay "pending" for the next round.
  */
 
+import { hasDemoData } from '../demo/demoData'
 import type { Table } from 'dexie'
 import { messages } from '../i18n'
 
@@ -104,6 +105,8 @@ export type SyncRoundResult =
       notPushed: NotPushed[]
     } & SyncCounts)
   | { status: 'not-set-up' }
+  /** Demo data on this device (ids "demo-…"): nothing is pulled or uploaded until it is removed. */
+  | { status: 'demo-data' }
   | { status: 'signed-out' }
   | { status: 'account-mismatch' }
   /**
@@ -588,6 +591,9 @@ async function round(ctx: SyncContext): Promise<SyncRoundResult> {
 
   const state = await db.syncState.get('current')
   if (!state) return { status: 'not-set-up' }
+  // Demo data must never reach the cloud (spec "Starter habits and demo
+  // data"): the whole round waits; real changes stay pending meanwhile.
+  if (await hasDemoData(db)) return { status: 'demo-data' }
 
   let userId: string | null
   try {

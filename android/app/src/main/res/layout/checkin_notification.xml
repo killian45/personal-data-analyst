@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mood check-in: up to five value buttons in one row (CheckInNotifier).
+     The question line is shown only in the expanded notification. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/checkin_question"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button android:id="@+id/checkin_button_1" style="@style/CheckInButton" />
+        <Button android:id="@+id/checkin_button_2" style="@style/CheckInButton" />
+        <Button android:id="@+id/checkin_button_3" style="@style/CheckInButton" />
+        <Button android:id="@+id/checkin_button_4" style="@style/CheckInButton" />
+        <Button android:id="@+id/checkin_button_5" style="@style/CheckInButton" />
+    </LinearLayout>
+</LinearLayout>

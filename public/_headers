@@ -1,6 +1,8 @@
 # Security headers for the public web version (sharing plan S6, finding A7).
 # Read by Cloudflare Pages, and by "npm run preview:public" to test locally.
-# The owner's local app (vite preview on port 5173) does not use this file.
+# The owner's local app (vite preview on port 5173) sends no headers: every
+# web build also carries this policy as a <meta> tag made from the line
+# below (src/server/cspMeta.node.ts); it is removed from the Android copy.
 #
 # connect-src lists every server the app talks to: the person's own
 # Supabase project (*.supabase.co), YNAB (api.ynab.com, only when that

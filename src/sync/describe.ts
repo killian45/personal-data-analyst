@@ -61,6 +61,8 @@ export function describeSyncResult(result: SyncRoundResult): { tone: Tone; text:
       return { tone: 'error', text: t.keyChanged }
     case 'not-set-up':
       return { tone: 'warning', text: t.notSetUp }
+    case 'demo-data':
+      return { tone: 'warning', text: t.demoData }
     case 'busy':
       return { tone: 'ok', text: t.busy }
   }

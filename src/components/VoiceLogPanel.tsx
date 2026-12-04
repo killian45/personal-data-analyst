@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 
 import type { CreateEntryInput } from '../database/entries'
 import { hasOverlappingSleep, type ManualSleepInput } from '../database/sleepSessions'
@@ -6,6 +6,7 @@ import type { Habit } from '../database/types'
 import { getLanguage, LANGUAGE_NAMES, LANGUAGES, messages, messagesFor } from '../i18n'
 import { combineDateAndTime, invalidDateTimeMessage, splitLocalDateTime } from '../logging/dateTimeInput'
 import { getDeviceTimezone, utcToLocalDateTime } from '../time/time'
+import { useSmallScreen } from './layout/useSmallScreen'
 import {
   cancelListening,
   checkMicrophonePermission,
@@ -61,6 +62,12 @@ interface VoiceLogPanelProps {
    * starts (when nothing else is in progress).
    */
   startRequest?: number
+  /**
+   * "Show the voice button" (per device, default on). When false, nothing
+   * is shown while idle; the shortcut still records and the panel appears
+   * for the recording and the check screen.
+   */
+  showButton?: boolean
   /** Saves all entries and nights in one transaction. Rejects with an Error. */
   onSave: (inputs: CreateEntryInput[], nights: ManualSleepInput[]) => Promise<unknown>
 }
@@ -68,7 +75,7 @@ interface VoiceLogPanelProps {
 const BUTTON = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50'
 const PRIMARY = 'rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50'
 
-export function VoiceLogPanel({ habits, startRequest = 0, onSave }: VoiceLogPanelProps) {
+export function VoiceLogPanel({ habits, startRequest = 0, showButton = true, onSave }: VoiceLogPanelProps) {
   const t = messages().voice
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const [message, setMessage] = useState<{ tone: 'error' | 'info' | 'success'; text: string } | null>(null)
@@ -77,6 +84,10 @@ export function VoiceLogPanel({ habits, startRequest = 0, onSave }: VoiceLogPane
   const [chosenLanguage, setChosenLanguage] = useState<VoiceLanguage | null>(savedVoiceLanguage)
   const [aliases, setAliases] = useState<VoiceAliases>({})
   const [handsFree, setHandsFree] = useState(handsFreeOn)
+  // Phones: a compact row (button + "Voice options"); the options open on demand.
+  const small = useSmallScreen()
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const optionsId = useId()
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -185,56 +196,125 @@ export function VoiceLogPanel({ habits, startRequest = 0, onSave }: VoiceLogPane
     unsupported: t.errors.unsupported,
   }
 
+  const idleLike = phase.kind === 'idle' || phase.kind === 'preparing' || phase.kind === 'blocked'
+
+  const messageBox = message && (
+    <p
+      role={message.tone === 'error' ? 'alert' : 'status'}
+      className={`mt-3 rounded-lg p-3 text-sm ${
+        message.tone === 'error' ? 'bg-red-50 text-red-700' : message.tone === 'success' ? 'bg-green-50 text-green-700' : 'bg-slate-50 text-slate-700'
+      }`}
+    >
+      {message.text}
+    </p>
+  )
+
+  const blockedBox = phase.kind === 'blocked' && (
+    <div role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+      <p>{blockedText[phase.reason]}</p>
+      {phase.reason === 'packMissing' && (
+        <button type="button" className={`${BUTTON} mt-2 bg-white`} onClick={() => void getPack()}>
+          {t.errors.getPack}
+        </button>
+      )}
+      {!showButton && (
+        <button type="button" className={`${BUTTON} mt-2 ml-2 bg-white`} onClick={() => setPhase({ kind: 'idle' })}>
+          {t.close}
+        </button>
+      )}
+    </div>
+  )
+
+  // Button hidden on this device: nothing while idle (only a last message,
+  // e.g. "3 entries saved"); a shortcut recording shows the panel.
+  if (!showButton && idleLike) {
+    if (phase.kind === 'idle' && !message) return null
+    return (
+      <section className="mb-6 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-label={t.button}>
+        {phase.kind === 'preparing' && <p role="status" className="text-sm">{t.preparing}</p>}
+        {blockedBox}
+        {messageBox}
+      </section>
+    )
+  }
+
+  const options = (
+    <>
+      <p className="text-sm text-slate-500">{t.hint}</p>
+      <p className="text-xs text-slate-500">{t.privacy}</p>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span>{t.speechLanguage}</span>
+        <select
+          className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          value={chosenLanguage ?? ''}
+          onChange={(event) => chooseLanguage(event.target.value)}
+        >
+          <option value="">{t.sameAsApp(LANGUAGE_NAMES[getLanguage()])}</option>
+          {LANGUAGES.map((code) => (
+            <option key={code} value={code}>
+              {LANGUAGE_NAMES[code]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1"
+          checked={handsFree}
+          onChange={(event) => {
+            saveHandsFree(event.target.checked)
+            setHandsFree(event.target.checked)
+          }}
+        />
+        <span>
+          {t.handsFree.switchLabel}
+          <span className="block text-xs text-slate-500">{t.handsFree.switchHelp}</span>
+        </span>
+      </label>
+      <AliasEditor habits={habits} aliases={aliases} onSaved={setAliases} />
+    </>
+  )
+
+  const recordButton = (
+    <button type="button" className={PRIMARY} onClick={() => void record()} disabled={phase.kind === 'preparing'}>
+      {phase.kind === 'preparing' ? t.preparing : t.button}
+    </button>
+  )
+
   return (
-    <section className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm" aria-label={t.button}>
-      {(phase.kind === 'idle' || phase.kind === 'preparing' || phase.kind === 'blocked') && (
+    <section
+      className={`rounded-xl border border-slate-200 bg-white shadow-sm ${small ? 'mb-4 p-3' : 'mb-8 p-6'}`}
+      aria-label={t.button}
+    >
+      {idleLike && !small && (
         <div className="space-y-3">
-          <button type="button" className={PRIMARY} onClick={() => void record()} disabled={phase.kind === 'preparing'}>
-            {phase.kind === 'preparing' ? t.preparing : t.button}
-          </button>
-          <p className="text-sm text-slate-500">{t.hint}</p>
-          <p className="text-xs text-slate-500">{t.privacy}</p>
-          <label className="flex flex-wrap items-center gap-2 text-sm">
-            <span>{t.speechLanguage}</span>
-            <select
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              value={chosenLanguage ?? ''}
-              onChange={(event) => chooseLanguage(event.target.value)}
+          {recordButton}
+          {options}
+          {blockedBox}
+        </div>
+      )}
+
+      {idleLike && small && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {recordButton}
+            <button
+              type="button"
+              className={BUTTON}
+              aria-expanded={optionsOpen}
+              aria-controls={optionsId}
+              onClick={() => setOptionsOpen((open) => !open)}
             >
-              <option value="">{t.sameAsApp(LANGUAGE_NAMES[getLanguage()])}</option>
-              {LANGUAGES.map((code) => (
-                <option key={code} value={code}>
-                  {LANGUAGE_NAMES[code]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={handsFree}
-              onChange={(event) => {
-                saveHandsFree(event.target.checked)
-                setHandsFree(event.target.checked)
-              }}
-            />
-            <span>
-              {t.handsFree.switchLabel}
-              <span className="block text-xs text-slate-500">{t.handsFree.switchHelp}</span>
-            </span>
-          </label>
-          <AliasEditor habits={habits} aliases={aliases} onSaved={setAliases} />
-          {phase.kind === 'blocked' && (
-            <div role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-              <p>{blockedText[phase.reason]}</p>
-              {phase.reason === 'packMissing' && (
-                <button type="button" className={`${BUTTON} mt-2 bg-white`} onClick={() => void getPack()}>
-                  {t.errors.getPack}
-                </button>
-              )}
+              {t.options}
+            </button>
+          </div>
+          {optionsOpen && (
+            <div id={optionsId} className="space-y-3">
+              {options}
             </div>
           )}
+          {blockedBox}
         </div>
       )}
 
@@ -279,16 +359,7 @@ export function VoiceLogPanel({ habits, startRequest = 0, onSave }: VoiceLogPane
         />
       )}
 
-      {message && (
-        <p
-          role={message.tone === 'error' ? 'alert' : 'status'}
-          className={`mt-3 rounded-lg p-3 text-sm ${
-            message.tone === 'error' ? 'bg-red-50 text-red-700' : message.tone === 'success' ? 'bg-green-50 text-green-700' : 'bg-slate-50 text-slate-700'
-          }`}
-        >
-          {message.text}
-        </p>
-      )}
+      {messageBox}
     </section>
   )
 }

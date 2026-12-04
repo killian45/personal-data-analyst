@@ -9,7 +9,7 @@ import { HabitCard } from './components/habits/HabitCard'
 import { HabitForm } from './components/habits/HabitForm'
 import { habitInputFromForm } from './components/habits/habitInput'
 import { INITIAL_FORM } from './components/habits/habitTypes'
-import { NavigationButton } from './components/layout/NavigationButton'
+import { GearIcon, NavigationButton } from './components/layout/NavigationButton'
 import { PageHeading } from './components/layout/PageHeading'
 import { PersonalDataLog } from './components/PersonalDataLog'
 import { SleepLogger } from './components/SleepLogger'
@@ -52,8 +52,14 @@ import { DEFAULT_DISPLAY_TIMEZONE, loadDisplayTimezone } from './settings/displa
 import type { DisplayTimezone } from './settings/displayTimezone'
 import { isDeviceImportOn } from './settings/deviceImports'
 import { getFeatures, isFeatureOn, subscribeFeatures } from './settings/features'
+import { loadSubTabs, saveSubTabs } from './settings/subTabs'
+import { subscribeVoiceButton, voiceButtonShown } from './settings/voiceButton'
+import { pageForSection, rememberPage, sectionOf, shownPageFor } from './navigation/pages'
+import { useCheckInImport } from './checkIns/useCheckInImport'
+import type { Page, Section } from './navigation/pages'
 import { isWelcomeDone, needsWelcome } from './settings/welcome'
 import { WelcomeScreen } from './components/WelcomeScreen'
+import { DemoDataNotice } from './components/DemoDataNotice'
 import { messages } from './i18n'
 import { isSyncConfigured, type SyncBackend } from './sync/backendTypes'
 import type { SyncController } from './sync/syncController'
@@ -63,8 +69,8 @@ const Dashboard = lazy(() => import('./components/dashboard/Dashboard'))
 const AnalysisPage = lazy(() => import('./components/analysis/AnalysisPage'))
 const CrmPage = lazy(() => import('./pages/CrmPage'))
 const GoalsPage = lazy(() => import('./pages/GoalsPage'))
+const ReviewPage = lazy(() => import('./components/review/ReviewPage'))
 
-type Page = 'log' | 'crm' | 'dashboard' | 'analysis' | 'goals' | 'logging' | 'data'
 
 
 function App() {
@@ -73,6 +79,8 @@ function App() {
   const [page, setPage] = useState<Page>(() => (wasJustDeleted() ? 'data' : 'logging'))
   // Optional features on this device (sharing plan S4); unset = all on.
   const features = useSyncExternalStore(subscribeFeatures, getFeatures)
+  // "Show the voice button" on this device (the shortcut works either way).
+  const showVoiceButton = useSyncExternalStore(subscribeVoiceButton, voiceButtonShown)
   // First launch on an empty device: the welcome screen (S4).
   // Already set up (the usual case): show the app at once, no check.
   const [welcome, setWelcome] = useState<'checking' | 'show' | 'no'>(() => (isWelcomeDone() ? 'no' : 'checking'))
@@ -165,6 +173,13 @@ function App() {
     controller: syncController,
     syncConfigured: isSyncConfigured(),
     onSaved: () => reloadAfterExternalChange(),
+  })
+
+  // Mood check-ins tapped in notifications (Phase 2): saved as entries at
+  // start and each time the app comes back to the screen (Android only).
+  useCheckInImport(welcome === 'no', (result) => {
+    reloadAfterExternalChange()
+    showAutoImportMessage(t.checkIns.autoSaved(result.saved))
   })
 
   // "Log by voice" shortcut (long-press on the app icon): Data Logging,
@@ -710,8 +725,9 @@ useEffect(() => {
     return [...cards.slice(0, sleepIndex), sleepCard, ...cards.slice(sleepIndex)]
   }
 
-  // A page whose feature is turned off shows Data Logging instead.
-  const shownPage: Page = (page === 'goals' && !features.goals) || (page === 'crm' && !features.crm) ? 'logging' : page
+  // A page whose feature is turned off: Goals → Dashboard overview, CRM → Log.
+  const shownPage: Page = shownPageFor(page, features)
+  const section: Section = sectionOf(shownPage)
 
   // Checked each time the Log page is shown (access may have been given in Settings meanwhile).
   useEffect(() => {
@@ -725,8 +741,31 @@ useEffect(() => {
     }
   }, [shownPage])
 
+  // The sub-tab shown in Log and in Dashboard is remembered on this device.
+  useEffect(() => {
+    const tabs = loadSubTabs()
+    const next = rememberPage(shownPage, tabs)
+    if (next !== tabs) saveSubTabs(next)
+  }, [shownPage])
+
+  function openSection(target: Section) {
+    setPage(pageForSection(target, loadSubTabs(), features))
+  }
+
   if (welcome === 'checking') return null
-  if (welcome === 'show') return <WelcomeScreen database={db} onDone={() => setWelcome('no')} />
+  if (welcome === 'show') {
+    return (
+      <WelcomeScreen
+        database={db}
+        onDone={(how) => {
+          // Starter or demo habits were just created: load them.
+          reloadAfterExternalChange()
+          if (how === 'demo') setPage('dashboard')
+          setWelcome('no')
+        }}
+      />
+    )
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -746,69 +785,69 @@ useEffect(() => {
             </p>
           </div>
 
-          {/* Phones: one row that scrolls sideways; larger screens: wraps. */}
-          <nav
-            aria-label={t.app.mainNavigation}
-            className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0 sm:pb-0"
-          >
-            {/* By how often each page is used (UX audit 2026-12-01). */}
-            <NavigationButton
-              active={shownPage === 'logging'}
-              onClick={() => setPage('logging')}
+          {/* One row, also on phones (user request 2026-12-03); sideways
+              scrolling only as a fallback on very narrow screens. */}
+          <div className="flex flex-col gap-2">
+            <nav
+              aria-label={t.app.mainNavigation}
+              className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0 sm:pb-0"
             >
-              {t.app.nav.logging}
-            </NavigationButton>
-
-            <NavigationButton
-              active={shownPage === 'dashboard'}
-              onClick={() => setPage('dashboard')}
-            >
-              {t.app.nav.dashboard}
-            </NavigationButton>
-
-            <NavigationButton
-              active={shownPage === 'analysis'}
-              onClick={() => setPage('analysis')}
-            >
-              {t.app.nav.analysis}
-            </NavigationButton>
-
-            {features.goals && (
-              <NavigationButton
-                active={shownPage === 'goals'}
-                onClick={() => setPage('goals')}
-              >
-                {t.app.nav.goals}
+              <NavigationButton active={section === 'log'} onClick={() => openSection('log')}>
+                {t.app.nav.logging}
               </NavigationButton>
+
+              <NavigationButton active={section === 'dashboard'} onClick={() => openSection('dashboard')}>
+                {t.app.nav.dashboard}
+              </NavigationButton>
+
+              {features.crm && (
+                <NavigationButton active={section === 'crm'} onClick={() => openSection('crm')}>
+                  {t.app.nav.crm}
+                </NavigationButton>
+              )}
+
+              {/* Gear only on phones; the name stays readable by screen readers. */}
+              <NavigationButton active={section === 'data'} onClick={() => openSection('data')}>
+                <GearIcon />
+                <span className="sr-only sm:not-sr-only">{t.app.nav.data}</span>
+              </NavigationButton>
+            </nav>
+
+            {section === 'log' && (
+              <nav aria-label={t.app.logNavigation} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-1.5 sm:px-0 sm:pb-0">
+                <NavigationButton variant="sub" active={shownPage === 'logging'} onClick={() => setPage('logging')}>
+                  {t.app.nav.logging}
+                </NavigationButton>
+                <NavigationButton variant="sub" active={shownPage === 'log'} onClick={() => setPage('log')}>
+                  {t.app.nav.log}
+                </NavigationButton>
+              </nav>
             )}
 
-            {features.crm && (
-              <NavigationButton
-                active={shownPage === 'crm'}
-                onClick={() => setPage('crm')}
-              >
-                {t.app.nav.crm}
-              </NavigationButton>
+            {section === 'dashboard' && (
+              <nav aria-label={t.app.dashboardNavigation} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:gap-1.5 sm:px-0 sm:pb-0">
+                <NavigationButton variant="sub" active={shownPage === 'dashboard'} onClick={() => setPage('dashboard')}>
+                  {t.app.nav.overview}
+                </NavigationButton>
+                <NavigationButton variant="sub" active={shownPage === 'analysis'} onClick={() => setPage('analysis')}>
+                  {t.app.nav.analysis}
+                </NavigationButton>
+                {features.goals && (
+                  <NavigationButton variant="sub" active={shownPage === 'goals'} onClick={() => setPage('goals')}>
+                    {t.app.nav.goals}
+                  </NavigationButton>
+                )}
+                <NavigationButton variant="sub" active={shownPage === 'review'} onClick={() => setPage('review')}>
+                  {t.app.nav.review}
+                </NavigationButton>
+              </nav>
             )}
-
-            <NavigationButton
-              active={shownPage === 'log'}
-              onClick={() => setPage('log')}
-            >
-              {t.app.nav.log}
-            </NavigationButton>
-
-            <NavigationButton
-              active={shownPage === 'data'}
-              onClick={() => setPage('data')}
-            >
-              {t.app.nav.data}
-            </NavigationButton>
-          </nav>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <DemoDataNotice database={db} variant="banner" onRemoved={reloadAfterExternalChange} />
         {autoImportMessage && (
           <div role="status" className="mb-6 flex items-start justify-between gap-3 rounded-lg bg-green-50 p-3 text-sm text-green-700">
             <span>{autoImportMessage}</span>
@@ -856,6 +895,7 @@ useEffect(() => {
               <VoiceLogPanel
                 habits={activeHabits}
                 startRequest={voiceStartRequest}
+                showButton={showVoiceButton}
                 onSave={async (inputs, nights) => {
                   setError('')
                   setSuccess('')
@@ -1035,6 +1075,21 @@ useEffect(() => {
           >
             <GoalsPage dataVersion={restoreCount} onHabitsChanged={() => void loadHabits()} />
           </Suspense>
+        )}
+
+        {shownPage === 'review' && (
+          <section>
+            <PageHeading title={t.app.pages.review.title} description={t.app.pages.review.description} />
+            <Suspense
+              fallback={
+                <p className="py-8 text-center text-sm text-slate-500">
+                  {t.app.loading.review}
+                </p>
+              }
+            >
+              <ReviewPage key={restoreCount} />
+            </Suspense>
+          </section>
         )}
 
         {shownPage === 'crm' && (

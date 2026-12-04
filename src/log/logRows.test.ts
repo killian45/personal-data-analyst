@@ -55,6 +55,18 @@ describe('toLogRow', () => {
     })
   })
 
+  it('a check-in from a notification is shown as "Check-in"; "App opened" stays "App"', () => {
+    const base: Entry = { ...ENTRY, id: 'e2', habitId: 'water', habitType: 'number', value: 3, occurredStart: '2026-11-09T13:30:00.000Z', occurredEnd: null, comment: null, source: 'app' }
+    expect(toLogRow({ ...base, externalId: 'checkin:tap-1' }, water, 'Europe/Paris').sourceLabel).toBe('Check-in')
+    expect(toLogRow({ ...base, externalId: 'opening-1' }, water, 'Europe/Paris').sourceLabel).toBe('App')
+  })
+
+  it('demo entries (ids "demo-…") are shown as "Demo"', () => {
+    const base: Entry = { ...ENTRY, id: 'demo-1', habitId: 'water', habitType: 'number', value: 250, occurredStart: '2026-11-09T13:30:00.000Z', occurredEnd: null, comment: null }
+    expect(toLogRow(base, water, 'Europe/Paris').sourceLabel).toBe('Demo')
+    expect(toLogRow({ ...base, id: 'e9' }, water, 'Europe/Paris').sourceLabel).toBe('Manual')
+  })
+
   it('shows the event timezone when it differs from the device', () => {
     const entry: Entry = {
       ...ENTRY,

@@ -1,3 +1,4 @@
+import { useHasDemoData } from '../demo/useDemoData'
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import { db as appDatabase, type PersonalDataDatabase } from '../database/db'
@@ -140,6 +141,18 @@ function ErrorText({ error }: { error: string | null }) {
  * status and "Sync now", conflicts, sign-out and deleting cloud data.
  */
 export function SyncPanel(props: SyncPanelProps) {
+  // Demo data on this device: sync cannot be set up or run (spec "Starter
+  // habits and demo data"); the engine refuses too.
+  const demo = useHasDemoData(props.database ?? appDatabase)
+  if (demo) {
+    return (
+      <Section>
+        <p role="status" className="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          {messages().syncText.demoData}
+        </p>
+      </Section>
+    )
+  }
   if (!props.backend || !props.controller) {
     return props.loading ? (
       <Section>

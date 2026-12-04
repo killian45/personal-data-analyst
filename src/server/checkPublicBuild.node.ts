@@ -5,11 +5,14 @@
  *   be in the public version: it is built with empty VITE_SUPABASE_*);
  * - index.html contains an inline script (the security policy would block
  *   it, and inline scripts are what that policy protects against);
- * - the security headers file is missing.
+ * - the security headers file is missing, or index.html lacks the
+ *   security policy tag (src/server/cspMeta.node.ts).
  * Run by "npm run build:public".
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+
+import { hasCspMeta } from './cspMeta.node.ts'
 
 /** A real Supabase project address: a 20-character project reference. */
 export const PROJECT_ADDRESS = /\b[a-z0-9]{20}\.supabase\.(co|in)\b/
@@ -21,7 +24,12 @@ function files(dir: string): string[] {
   })
 }
 
-export function checkPublicBuild(dir: string): string[] {
+/**
+ * target 'web' (website): the security policy tag must be in index.html.
+ * target 'android' (inside the APK): it must NOT be (removed after the
+ * copy into Android, src/server/cspMeta.node.ts).
+ */
+export function checkPublicBuild(dir: string, target: 'web' | 'android' = 'web'): string[] {
   const problems: string[] = []
   if (!existsSync(join(dir, 'index.html'))) return [`${dir}/index.html is missing: build first.`]
   for (const path of files(dir).filter((file) => /\.(js|html|json|webmanifest)$/.test(file))) {
@@ -33,6 +41,8 @@ export function checkPublicBuild(dir: string): string[] {
     if (!/\bsrc=/.test(tag)) problems.push(`index.html has an inline script: ${tag}`)
   }
   if (!existsSync(join(dir, '_headers'))) problems.push(`${dir}/_headers (security headers) is missing.`)
+  if (target === 'web' && !hasCspMeta(html)) problems.push('index.html has no security policy tag (Content-Security-Policy).')
+  if (target === 'android' && hasCspMeta(html)) problems.push('index.html still has the security policy tag: it must be removed from the Android copy (Capacitor inline bridge).')
   return problems
 }
 

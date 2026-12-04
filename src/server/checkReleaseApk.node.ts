@@ -52,7 +52,7 @@ export function checkReleaseApk(apk: string, buildTools: string): string[] {
   try {
     execFileSync('unzip', ['-q', apk, 'assets/public/*', '-d', unpacked])
     const web = join(unpacked, 'assets', 'public')
-    problems.push(...checkPublicBuild(web).map((problem) => `web files: ${problem}`))
+    problems.push(...checkPublicBuild(web, 'android').map((problem) => `web files: ${problem}`))
     // Only the owner's own words: minified code can contain generic look-alikes.
     const ownerOnly = personalPatterns().filter((pattern) => pattern.name.startsWith('owner word'))
     const files = filesUnder(web).map((path) => relative(web, path))
