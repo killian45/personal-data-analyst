@@ -1,16 +1,40 @@
 import { describe, expect, it } from 'vitest'
 
+import { setLanguage } from '../i18n'
+
 import { commentTemplate, cleanComment, commentForEditing } from './commentTemplate'
 
 describe('commentTemplate()', () => {
-  it('has the four prompts, one per line', () => {
-    expect(commentTemplate()).toBe('Why: \nIncreased: \nDecreased: \nNext experiment: ')
+  it('offers only "Why:" (owner decision 2026-12-07)', () => {
+    expect(commentTemplate()).toBe('Why: ')
+  })
+
+  it('offers only "Pourquoi :" in French', () => {
+    setLanguage('fr')
+    try {
+      expect(commentTemplate()).toBe('Pourquoi : ')
+    } finally {
+      setLanguage('en')
+    }
   })
 })
 
 describe('cleanComment', () => {
   it('an untouched template becomes an empty comment', () => {
     expect(cleanComment(commentTemplate())).toBe('')
+    expect(cleanComment('Why:')).toBe('')
+  })
+
+  it('still cleans the former prompts left empty (old boxes, both languages)', () => {
+    expect(cleanComment('Why: \nIncreased: \nDecreased: \nNext experiment: ')).toBe('')
+    expect(cleanComment('Pourquoi : \nEn hausse : \nEn baisse : \nProchaine expérience : ')).toBe('')
+    expect(cleanComment('Increased:')).toBe('')
+  })
+
+  it('keeps former prompt words that have text after them, unchanged', () => {
+    expect(cleanComment('Why: tired\nIncreased: coffee\nNext experiment: walk')).toBe(
+      'Why: tired\nIncreased: coffee\nNext experiment: walk',
+    )
   })
 
   it('keeps filled prompts and removes empty ones', () => {
@@ -40,7 +64,8 @@ describe('commentForEditing', () => {
     expect(commentForEditing('')).toBe(commentTemplate())
   })
 
-  it('shows an existing comment unchanged', () => {
+  it('shows an existing comment unchanged, old prompt words included', () => {
     expect(commentForEditing('old note')).toBe('old note')
+    expect(commentForEditing('Decreased: sugar\nNext experiment: tea')).toBe('Decreased: sugar\nNext experiment: tea')
   })
 })

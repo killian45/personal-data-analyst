@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { DragEvent, FormEvent, ReactNode } from 'react'
 
 import { Capacitor } from '@capacitor/core'
@@ -7,7 +7,7 @@ import { getAppOpensHabitId } from './appOpens/appOpens'
 import { useAppOpens } from './appOpens/useAppOpens'
 import { HabitCard } from './components/habits/HabitCard'
 import { HabitForm } from './components/habits/HabitForm'
-import { habitInputFromForm } from './components/habits/habitInput'
+import { emptyDayRuleFromForm, habitInputFromForm } from './components/habits/habitInput'
 import { INITIAL_FORM } from './components/habits/habitTypes'
 import { GearIcon, NavigationButton } from './components/layout/NavigationButton'
 import { PageHeading } from './components/layout/PageHeading'
@@ -28,8 +28,13 @@ import {
   reorderHabits,
   setHabitArchived,
   updateHabit,
+  updateHabitAndEmptyDayRule,
 } from './database/habits'
 import type { CreateHabitInput } from './database/habits'
+import { firstEntryDate, loadEmptyDayRules } from './database/emptyDayRules'
+import { defaultEmptyDayStart } from './habits/emptyDays'
+import type { EmptyDayRule } from './habits/emptyDays'
+import { formatDateDMY } from './logging/dateTimeInput'
 import { createManualSleepSession } from './database/sleepSessions'
 import { loadSleepPlace, movedSleepPlace, saveSleepPlace, sleepLoggerIndex } from './settings/sleepLoggerPlace'
 import type { SleepPlace } from './settings/sleepLoggerPlace'
@@ -48,7 +53,7 @@ import { useAutoImport, useScreenTimeAutoImport } from './screenTime/useScreenTi
 import { applyHealthImport, healthImporter, previewHealthImport } from './healthData/healthImport'
 import { applyYnabImport, previewYnabImport, ynabImporter } from './ynab/ynabImport'
 import { getYnabConnection } from './ynab/ynabConnection'
-import { DEFAULT_DISPLAY_TIMEZONE, loadDisplayTimezone } from './settings/displayTimezone'
+import { DEFAULT_DISPLAY_TIMEZONE, displayToday, loadDisplayTimezone } from './settings/displayTimezone'
 import type { DisplayTimezone } from './settings/displayTimezone'
 import { isDeviceImportOn } from './settings/deviceImports'
 import { getFeatures, isFeatureOn, subscribeFeatures } from './settings/features'
@@ -56,6 +61,10 @@ import { loadSubTabs, saveSubTabs } from './settings/subTabs'
 import { subscribeVoiceButton, voiceButtonShown } from './settings/voiceButton'
 import { pageForSection, rememberPage, sectionOf, shownPageFor } from './navigation/pages'
 import { useCheckInImport } from './checkIns/useCheckInImport'
+import { checkInHabits, loadCheckInSettings, remindersOf } from './checkIns/checkInSettings'
+import type { CheckInReminder } from './checkIns/checkInSettings'
+import { localText } from './checkIns/checkInText'
+import { saveHabitReminders } from './checkIns/habitReminders'
 import type { Page, Section } from './navigation/pages'
 import { isWelcomeDone, needsWelcome } from './settings/welcome'
 import { WelcomeScreen } from './components/WelcomeScreen'
@@ -103,6 +112,18 @@ function App() {
   const [healthConnectSleep, setHealthConnectSleep] = useState(false)
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null)
   const [form, setForm] = useState(INITIAL_FORM)
+  // The edited habit's stored "empty day counts as 0" rule (null: off).
+  const [editingRule, setEditingRule] = useState<EmptyDayRule | null>(null)
+  // Habit form → "Reminders on this device" (Android app; kept until the habit is saved).
+  const [formReminders, setFormReminders] = useState<CheckInReminder[]>([])
+  const remindersAvailable = Capacitor.isNativePlatform()
+  /** The other active habits' reminders on this device (for the limits). */
+  function otherReminders(habitId: string): CheckInReminder[] {
+    const active = new Set(checkInHabits(habits).map((habit) => habit.id))
+    return loadCheckInSettings().reminders.filter((reminder) => reminder.habitId !== habitId && active.has(reminder.habitId))
+  }
+  // Ignores a rule that finished loading after another habit was opened.
+  const editLoad = useRef(0)
 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -453,7 +474,10 @@ useEffect(() => {
 }, [])
 
   function resetForm() {
+    editLoad.current += 1
     setForm(INITIAL_FORM)
+    setEditingRule(null)
+    setFormReminders([])
     setEditingHabit(null)
     setHabitFormOpen(false)
     setError('')
@@ -475,10 +499,31 @@ useEffect(() => {
       dailyAggregation: habit.type === 'number' ? habit.dailyAggregation : 'sum',
       target:
         habit.type === 'number' && habit.target !== null ? String(habit.target) : '',
+      emptyDayZero: false,
+      emptyDayFrom: '',
     })
+    setEditingRule(null)
+    setFormReminders(remindersOf(loadCheckInSettings(), habit.id))
+    void loadEmptyDayRuleForm(habit)
 
     setError('')
     setSuccess('')
+  }
+
+  /** Fills the "A day with no entry counts as 0" part of the edit form. */
+  async function loadEmptyDayRuleForm(habit: Habit) {
+    const token = ++editLoad.current
+    try {
+      const [rules, first] = await Promise.all([loadEmptyDayRules(), firstEntryDate(habit.id, displayTimezone)])
+      if (token !== editLoad.current) return
+      const rule = rules[habit.id] ?? null
+      const from = rule?.from ?? defaultEmptyDayStart(first, displayToday(displayTimezone))
+      setEditingRule(rule)
+      setForm((current) => ({ ...current, emptyDayZero: rule !== null, emptyDayFrom: formatDateDMY(from) }))
+    } catch (caughtError) {
+      if (token !== editLoad.current) return
+      setError(caughtError instanceof Error ? caughtError.message : t.app.errors.unexpected)
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -489,25 +534,44 @@ useEffect(() => {
     setSaving(true)
 
     let input: CreateHabitInput
+    let emptyDayRule: EmptyDayRule | null = null
 
     try {
       input = habitInputFromForm(form)
+      if (editingHabit) emptyDayRule = emptyDayRuleFromForm(form, editingRule)
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : t.app.errors.unexpected)
       setSaving(false)
       return
     }
 
+    let reminderFailed = false
     try {
+      let savedId: string
       if (editingHabit) {
-        await updateHabit(editingHabit.id, input)
+        await updateHabitAndEmptyDayRule(editingHabit.id, input, emptyDayRule)
+        savedId = editingHabit.id
         setSuccess(t.habitList.updated)
       } else {
-        await createHabit(input)
+        savedId = (await createHabit(input)).id
         setSuccess(t.habitList.created)
       }
 
+      if (remindersAvailable) {
+        const saved = await db.habits.get(savedId)
+        try {
+          const next = saved ? await saveHabitReminders(saved, checkInHabits([saved]).length > 0 || saved.archived ? formReminders : []) : 'unchanged'
+          if (typeof next === 'number' && loadCheckInSettings().enabled) {
+            setSuccess(`${editingHabit ? t.habitList.updated : t.habitList.created} ${t.checkIns.reminders.nextCheckIn(localText(next))}`)
+          }
+        } catch (reminderError) {
+          console.error('Reminders could not be saved on the phone:', reminderError)
+          reminderFailed = true
+        }
+      }
+
       resetForm()
+      if (reminderFailed) setError(t.checkIns.reminders.phoneFailed)
       await loadHabits()
     } catch (caughtError) {
       const message =
@@ -760,7 +824,8 @@ useEffect(() => {
         onDone={(how) => {
           // Starter or demo habits were just created: load them.
           reloadAfterExternalChange()
-          if (how === 'demo') setPage('dashboard')
+          // Demo data: open the review sheet of the last full quarter (batch 2026-12-07).
+          if (how === 'demo') setPage('review')
           setWelcome('no')
         }}
       />
@@ -914,6 +979,14 @@ useEffect(() => {
                   onSubmit={handleSubmit}
                   onCancel={resetForm}
                   canCancel={editingHabit !== null || habitFormOpen}
+                  reminders={{
+                    available: remindersAvailable,
+                    reminders: formReminders,
+                    onChange: setFormReminders,
+                    others: remindersAvailable ? otherReminders(editingHabit?.id ?? '') : [],
+                    checkInsOn: remindersAvailable && loadCheckInSettings().enabled,
+                    today: displayToday(displayTimezone),
+                  }}
                 />
               )}
 

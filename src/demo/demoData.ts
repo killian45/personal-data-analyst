@@ -6,6 +6,8 @@ import type { Entry, Habit, SleepSession } from '../database/types'
 import { validateHabitDefinition } from '../database/validation'
 import type { HabitDefinitionInput } from '../database/validation'
 import { messages } from '../i18n'
+import { EMPTY_DAY_RULES_KEY, parseEmptyDayRules, serializeEmptyDayRules } from '../habits/emptyDays'
+import type { EmptyDayRule } from '../habits/emptyDays'
 
 import { generateDemoData } from './demoGenerator'
 import type { DemoHabitKey } from './demoGenerator'
@@ -137,13 +139,41 @@ function realName(name: string): string {
 }
 
 /**
+ * Removes the demo habits' "empty day counts as 0" rules (a rule of a demo
+ * habit kept for its real entries moves to the kept habit). An unreadable
+ * value is left untouched.
+ */
+async function removeDemoEmptyDayRules(db: PersonalDataDatabase, moved: ReadonlyMap<string, string>, now: string): Promise<void> {
+  const record = await db.settings.get(EMPTY_DAY_RULES_KEY)
+  if (!record || record.deletedAt !== null) return
+  const rules = parseEmptyDayRules(record.value)
+  if (rules === null) return
+
+  const next: Record<string, EmptyDayRule> = {}
+  let changed = false
+  for (const [habitId, rule] of Object.entries(rules)) {
+    if (!isDemoId(habitId)) {
+      next[habitId] = rule
+      continue
+    }
+    changed = true
+    const keptId = moved.get(habitId)
+    if (keptId) next[keptId] = rule
+  }
+  if (!changed) return
+  await db.settings.put({ ...record, value: serializeEmptyDayRules(next), ...nextSyncFields(record), updatedAt: now })
+}
+
+/**
  * Deletes every demo record in one transaction. Real entries of a demo
  * habit (and its running stopwatch) move to a new habit of the same name
  * without "(demo)"; every other record is untouched.
  */
 export async function removeDemoData(db: PersonalDataDatabase): Promise<DemoRemoval> {
-  return db.transaction('rw', [db.habits, db.entries, db.sleepSessions, db.activeTimers], async () => {
+  return db.transaction('rw', [db.habits, db.entries, db.sleepSessions, db.activeTimers, db.settings], async () => {
     const demoHabits = await db.habits.where('id').startsWith(DEMO_ID_PREFIX).toArray()
+    // Habit ids whose "empty day counts as 0" rule moves to the kept habit.
+    const movedRules = new Map<string, string>()
     const demoEntryIds = await db.entries.where('id').startsWith(DEMO_ID_PREFIX).primaryKeys()
     const demoNightIds = await db.sleepSessions.where('id').startsWith(DEMO_ID_PREFIX).primaryKeys()
     await db.entries.bulkDelete(demoEntryIds)
@@ -164,9 +194,21 @@ export async function removeDemoData(db: PersonalDataDatabase): Promise<DemoRemo
           await db.activeTimers.add({ ...timer, habitId: kept.id })
         }
         keptHabits.push(kept.name)
+        movedRules.set(habit.id, kept.id)
       }
     }
     await db.habits.bulkDelete(demoHabits.map((habit) => habit.id))
+    await removeDemoEmptyDayRules(db, movedRules, now)
     return { habits: demoHabits.length, entries: demoEntryIds.length, nights: demoNightIds.length, keptHabits }
   })
+}
+
+/**
+ * Measures ticked on the review sheet that "Try with demo data" opens:
+ * sleep duration and every demo habit with a measure (label and text
+ * habits have none). Keeps what was already ticked.
+ */
+export function demoReviewMeasureIds(habits: readonly Pick<Habit, 'id' | 'type'>[], alreadyTicked: readonly string[]): string[] {
+  const demo = habits.filter((habit) => isDemoId(habit.id) && habit.type !== 'label' && habit.type !== 'text').map((habit) => `habit:${habit.id}`)
+  return [...new Set([...alreadyTicked, 'sleep:duration', ...demo])]
 }

@@ -109,6 +109,7 @@ export const en = {
     doneShare: (share: string) => `done on ${share} of the days with data`,
     percent: (value: string) => `${value}%`,
     daysWithData: (count: number, total: number, nights: boolean) => `${count} of ${total} ${nights ? 'nights' : 'days'} with data`,
+    emptyDaysIncluded: (count: number) => `, including ${count} ${count === 1 ? 'empty day' : 'empty days'} counted as 0`,
     notEnough: 'not enough data',
     notEnoughToCompare: 'not enough data to compare',
     change: {
@@ -127,6 +128,25 @@ export const en = {
     goalTarget: 'Target',
     goalStatus: 'So far',
     goalDaysWithData: (count: number, total: number) => `${count} of ${total} days with data`,
+    /** Usual-range check (src/review/usualRange.ts). */
+    usualRange: {
+      label: 'Usual range',
+      notEnough: 'Not enough data for this check',
+      shiftAbove: (run: number, nights: boolean) => `Shift above your usual level (${run} ${nights ? 'nights' : 'days'} with data in a row above the usual average)`,
+      shiftBelow: (run: number, nights: boolean) => `Shift below your usual level (${run} ${nights ? 'nights' : 'days'} with data in a row below the usual average)`,
+      shiftBoth: (above: number, below: number, nights: boolean) =>
+        `Shifts both above and below your usual level (${above} ${nights ? 'nights' : 'days'} in a row above, ${below} in a row below the usual average)`,
+      noLastingShift: 'No lasting shift from your usual level',
+      within: 'Within your usual range',
+      limits: (lower: string, upper: string, centre: string) => `usual range ${lower} to ${upper} (usual average ${centre})`,
+      outside: (above: number, below: number, nights: boolean) => {
+        const unit = (count: number) => `${count} ${nights ? (count === 1 ? 'night' : 'nights') : count === 1 ? 'day' : 'days'}`
+        if (above > 0 && below > 0) return `${unit(above)} above and ${unit(below)} below that range`
+        return above > 0 ? `${unit(above)} above that range` : `${unit(below)} below that range`
+      },
+      footnote:
+        'Usual range: compares this period with the compared period (individuals chart: the usual average ± 2.66 × the average change from one day to the next, counted only between two days in a row that both have data). A shift means 8 or more days with data in a row on the same side of the usual average. It needs at least 20 days with data in the compared period (10 of them pairs of days in a row) and 8 in this period; done / not done habits are not checked. It describes the figures and does not say why they changed. When a value depends on the day before (for example habits that come in streaks), such signals appear more often than they should.',
+    },
     goalMeasureMissing: 'its measure no longer exists',
     labelled: (label: string, text: string) => `${label}: ${text}`,
   },
@@ -135,32 +155,74 @@ export const en = {
     groupDescription: 'A notification at the times you choose; tap a value to log it without opening the app.',
     title: 'Check-ins',
     intro:
-      'For each habit in the list, at its own times, this phone shows a notification with up to five buttons. Tapping one logs that value for the habit, at the moment of the tap, without opening the app (also from a watch that shows this phone\'s notification buttons). Settings are kept on this device only.',
+      'Each reminder, set in a habit\'s edit form, makes this phone show a notification with one to five buttons at its times and days. Tapping one logs that value for the habit, at the moment of the tap, without opening the app (also from a watch that shows this phone\'s notification buttons). Settings are kept on this device only.',
     enabled: 'Send check-in notifications on this device',
-    habit: 'Habit to log',
-    chooseHabit: 'Choose a habit',
-    item: (index: number, habit: string | null) => (habit ? `Check-in ${index}: ${habit}` : `Check-in ${index}`),
-    addHabit: 'Add a habit',
-    removeHabit: (habit: string) => `Remove ${habit} from the check-ins`,
-    removeHabitText: 'Remove',
-    noItems: 'No habit yet: add one, choose its times, then save.',
     noHabits: 'Create a number habit (for example "Mood", 1 to 5), a checkbox habit or a category habit first.',
     times: 'Times (24-hour, this phone\'s local time)',
     timeLabel: (index: number) => `Check-in time ${index}`,
     addTime: 'Add a time',
     removeTime: (time: string) => `Remove the time ${time}`,
     numberValues: 'Button values',
-    numberValuesHelp: 'What each of the five buttons logs (for example 2, 4, 6, 8, 10 for a habit on a 0–10 scale).',
     buttonValue: (index: number) => `Value of button ${index}`,
     labelChoices: 'Labels shown as buttons (five at most)',
     labelChoicesHelp: 'None ticked: the first five labels.',
     checkboxHelp: 'The notification has one button, "Done". Not tapping it logs nothing.',
+    // Reminders in the habit edit form (batch 2026-12-07 phase 5).
+    reminders: {
+      title: 'Reminders on this device',
+      intro: 'A notification with value buttons at the times and days you choose; a tap logs the value without opening the app. Kept on this device only. Turn check-ins on or off in Settings & Data.',
+      browserNote: 'Reminders (check-in notifications) are set in the Android app.',
+      none: 'No reminder for this habit on this device.',
+      newReminder: 'New reminder',
+      reminder: (index: number) => `Reminder ${index}`,
+      edit: 'Edit',
+      editNamed: (index: number) => `Edit reminder ${index}`,
+      remove: 'Remove',
+      removeNamed: (index: number) => `Remove reminder ${index}`,
+      save: 'Done',
+      cancel: 'Cancel',
+      nextCheckIn: (next: string) => `Next check-in on this device: ${next}.`,
+      checkInsOff: 'Check-ins are off on this device: reminders are kept but send nothing until you turn them on in Settings & Data.',
+      repeat: 'Repeat',
+      kinds: {
+        daily: 'Every day',
+        weekdays: 'On chosen days of the week',
+        everyNDays: 'Every few days',
+        everyNWeeks: 'Every few weeks',
+        monthDays: 'On chosen days of the month',
+      },
+      weekdays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as readonly string[],
+      weekdayNames: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as readonly string[],
+      days: 'Days',
+      everyDays: 'Every how many days (2–30)',
+      everyWeeks: 'Every how many weeks (1–12)',
+      from: 'Starting on (dd/mm/yyyy)',
+      monthDays: 'Days of the month (for example 1, 15)',
+      monthDaysHelp: 'A day a month does not have (for example the 31st, or 29 February outside leap years) is skipped that month.',
+      buttonCount: 'Number of buttons',
+      describe: {
+        daily: 'every day',
+        weekdays: (days: string) => `on ${days}`,
+        everyNDays: (every: number, from: string) => `every ${every} days from ${from}`,
+        everyNWeeks: (every: number, days: string, from: string) => (every === 1 ? `every week on ${days} from ${from}` : `every ${every} weeks on ${days} from ${from}`),
+        monthDays: (days: string) => `on day ${days} of the month`,
+      },
+      summary: (times: string, schedule: string, buttons: string) => `${times}, ${schedule} · buttons: ${buttons}`,
+      showNow: (index: number) => `Show reminder ${index} now`,
+      needLabels: 'Add the labels first: they become the buttons.',
+      archived: 'This habit is archived: its reminders are kept but send nothing.',
+      savedWithHabit: 'Reminder changes are saved when you save the habit.',
+      limitReached: 'Four reminders per habit at most.',
+      phoneFailed: 'The habit was saved, but its reminders could not be saved on this phone. Try saving again.',
+    },
+    panelReminders: 'Reminders on this device',
+    panelRemindersHelp: "Add, change or remove reminders in each habit's edit form (Log › the habit's Edit button).",
+    panelNoReminders: "No reminder yet: open a habit's edit form and add one under \"Reminders on this device\".",
+    panelHabitLine: (habit: string, count: number) => plural(count, { one: `${habit}: 1 reminder`, other: `${habit}: ${count} reminders` }),
+    switchedOn: (next: string) => `Check-ins are on. Next check-in: ${next}.`,
+    switchedOnNone: 'Check-ins are on. No reminder is set yet.',
     done: 'Done',
-    save: 'Save check-in settings',
-    saving: 'Saving…',
-    savedOn: (next: string) => `Saved. Next check-in: ${next}.`,
     savedOff: 'Saved. Check-ins are off on this device; no more notifications.',
-    showNow: (habit: string) => `Show the ${habit} check-in now`,
     shownNow: 'Check-in shown. A tap logs a real entry (you can delete it in History).',
     notShown: 'The notification could not be shown. Check that notifications are allowed for this app.',
     permissionDenied: 'Notifications are not allowed for this app, so check-ins stay off. Allow them in Android Settings, then save again.',
@@ -190,16 +252,21 @@ export const en = {
     },
     errors: {
       noHabit: 'Choose a habit.',
-      sameHabit: 'This habit is already in the list.',
-      noItems: 'Add at least one habit, or untick the switch.',
       tooManyHabits: 'Eight habits at most.',
-      inItem: (where: string, problem: string) => `${where}: ${problem}`,
       noTime: 'Add at least one time.',
       badTime: 'Write each time as HH:MM, for example 20:00.',
       sameTime: 'Each time can be used only once.',
       tooManyTimes: 'Four times at most.',
       badValue: 'Each button needs a number, for example 3 or 2.5.',
       tooManyLabels: 'Five labels at most.',
+      noValue: 'Give at least one button value.',
+      tooManyValues: 'Five buttons at most.',
+      noDays: 'Choose at least one day.',
+      badMonthDay: 'Days of the month: whole numbers from 1 to 31, separated by commas.',
+      badEvery: 'Choose how often: every 2 to 30 days, or every 1 to 12 weeks.',
+      badFrom: 'Enter the start date as dd/mm/yyyy.',
+      tooManyReminders: 'Four reminders per habit at most.',
+      tooManyReminderHabits: 'Reminders for eight habits at most on this device.',
       failed: 'The check-in settings could not be saved on this phone.',
     },
     notification: {
@@ -306,6 +373,14 @@ export const en = {
     color: 'Habit color',
     saveChanges: 'Save changes',
     create: 'Create habit',
+    emptyDayZero: 'A day with no entry counts as 0',
+    emptyDayHelp: (type: 'number' | 'stopwatch' | 'checkbox') =>
+      `For habits where no entry really means you did not do it. Each day without an entry from the start date until yesterday then counts as ${
+        type === 'number' ? '0' : type === 'stopwatch' ? '0 min' : 'not done'
+      } in averages, goals and the review sheet. Today counts only once it has an entry. No entry is created.`,
+    emptyDayFrom: 'Counts from (dd/mm/yyyy)',
+    emptyDayFromInvalid: 'Enter the start date for "A day with no entry counts as 0" as dd/mm/yyyy.',
+    emptyDayOnlyTotal: '"A day with no entry counts as 0" is only offered when the daily value is the total.',
   },
 
   entryLogger: {
@@ -563,6 +638,7 @@ export const en = {
     archived: 'Archived',
     editRow: (description: string) => `Edit ${description}`,
     deleteRow: (description: string) => `Delete ${description}`,
+    confirmDelete: (description: string) => `Delete ${description}?`,
     pages: 'Pages',
     previous: 'Previous',
     pageOf: (page: number, count: number) => `Page ${page} of ${count}`,
@@ -893,6 +969,8 @@ export const en = {
       notDone: (count: number) => `${count} not done`,
       daysWithoutEntry: 'Days without an entry',
       notCounted: 'Not counted as done or failed',
+      emptyDaysNotDone: (count: number) => `Empty days count as not done (${count} here)`,
+      emptyDaysNote: (count: number) => `Empty days count as 0 for this habit (${count} in this period).`,
       longestStreak: 'Longest streak',
       longestStreakNote: 'Consecutive days with an entry, all done',
       currentStreak: 'Current streak',
@@ -1726,6 +1804,13 @@ export const en = {
     deletedOn: (date: string) => `Deleted ${date}`,
     restore: 'Restore',
     restoreNamed: (description: string) => `Restore ${description}`,
+    confirmRestore: (description: string) => `Restore ${description}?`,
+    confirmRestoreHabit: (name: string, entries: number) =>
+      entries === 0 ? `Restore habit ${name}?` : plural(entries, { one: `Restore habit ${name} and its entry?`, other: `Restore habit ${name} and its ${entries} entries?` }),
+    confirmRestoreContact: (name: string, interactions: number) =>
+      interactions === 0
+        ? `Restore contact ${name}?`
+        : plural(interactions, { one: `Restore contact ${name} and its interaction?`, other: `Restore contact ${name} and its ${interactions} interactions?` }),
     showingRecent: (count: number, what: string) => `Showing the ${count} most recently deleted ${what}.`,
     title: 'Deleted data',
     intro: 'Deleted habits, entries, contacts and other records are kept and can be restored here. They are also included in backups.',
@@ -2280,6 +2365,8 @@ export const en = {
       formulas: 'My formulas',
     },
     labelChosen: (habit: string, label: string) => `${habit}: ${label} (times a day)`,
+    /** A habit whose "A day with no entry counts as 0" rule is on. */
+    emptyDaysZero: (habit: string) => `${habit} (empty days count as 0)`,
     sleepDuration: 'Sleep duration',
     timeInBed: 'Time in bed',
     bedtime: 'Bedtime',
@@ -2591,6 +2678,7 @@ export const en = {
     optionsInUse: (options: string) => `Cannot remove or rename label options used by existing entries: ${options}.`,
     habitNotFound: 'Habit not found.',
     stopBeforeArchive: 'Stop or cancel this stopwatch before archiving the habit.',
+    emptyDayRulesUnreadable: 'The "a day with no entry counts as 0" settings on this device cannot be read, so they were not changed.',
     stopBeforeDelete: 'Stop or cancel this stopwatch before deleting the habit.',
     habitNotDeleted: 'This habit is not deleted.',
     orderDuplicates: 'Habit order cannot contain duplicate IDs.',
@@ -2647,7 +2735,13 @@ export const en = {
   },
 
   /** Guided comment prompts (each line of a new comment box). */
-  commentPrompts: ['Why:', 'Increased:', 'Decreased:', 'Next experiment:'] as readonly string[],
+  commentPrompts: ['Why:'] as readonly string[],
+  /**
+   * Prompts no longer offered (owner decision 2026-12-07) but still
+   * recognised: an old comment box left with one of them empty is cleaned
+   * exactly as before.
+   */
+  formerCommentPrompts: ['Increased:', 'Decreased:', 'Next experiment:'] as readonly string[],
 
   inputText: {
     enterNumber: 'Enter a number.',

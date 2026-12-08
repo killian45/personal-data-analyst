@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 /**
  * Chart colours (dataviz reference palette, validated with the skill's
  * validate_palette.js against this app's card surfaces: white in light
- * mode and slate-900 (#0f172a) in dark mode — all checks passed).
+ * mode and stone-900 (#1c1917) in dark mode — all checks passed).
  *
  * - series:  main data (blue, categorical slot 1)
  * - average: the 7-day moving average overlay (orange, slot 2)
@@ -17,6 +17,18 @@ import { useSyncExternalStore } from 'react'
  *            series is never a new colour: it goes into "Other".
  * - other:   neutral grey for "Other" (not a categorical slot).
  * Dark mode uses its own validated steps, not an automatic inversion.
+ *
+ * Dark mode has NO blue or violet (owner decision 2026-12-08, to limit
+ * blue light in the evening; light mode unchanged): series = orange
+ * (#c2410c, the same orange as the buttons), average = dark yellow
+ * (#b89500): validate_palette.js on #0f172a and on the warm #1c1917
+ * (stone-900, the dark card since 2026-12-08), all checks pass (CVD ΔE 12.5,
+ * normal-vision 19.4). Categorical: orange, yellow, teal-green, brown,
+ * magenta, green, pink, olive, chosen by trying every order of warm and
+ * green candidates and keeping only those passing every check with no
+ * borderline result (CVD worst adjacent >= 8, normal vision >= 15, all
+ * >= 3:1); a set without the two pinks only reached the borderline CVD
+ * band, so the pinks (red-dominant, little blue) were kept.
  */
 
 export interface ChartTheme {
@@ -44,15 +56,16 @@ export const LIGHT_THEME: ChartTheme = {
 }
 
 export const DARK_THEME: ChartTheme = {
-  series: '#3987e5',
-  average: '#d95926',
-  surface: '#0f172a',
-  grid: '#1e293b',
-  axis: '#94a3b8',
-  target: '#cbd5e1',
-  text: '#f1f5f9',
-  categorical: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767'],
-  other: '#64748b',
+  series: '#c2410c',
+  average: '#b89500',
+  // Warm greys (Tailwind stone), as the rest of dark mode (2026-12-08).
+  surface: '#1c1917',
+  grid: '#292524',
+  axis: '#a8a29e',
+  target: '#d6d3d1',
+  text: '#f5f5f4',
+  categorical: ['#c2410c', '#b89500', '#199e70', '#b5651d', '#d55181', '#0aac23', '#c0607f', '#8a9a00'],
+  other: '#78716c',
 }
 
 const QUERY = '(prefers-color-scheme: dark)'

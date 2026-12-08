@@ -12,7 +12,11 @@ import { localDateTimeToUtc } from '../time/time'
  * its comparison; user decision 2026-12-04), about 15 % of days missing for
  * each habit (and
  * 10 % of nights), with mild links so the Dashboard and the Analysis have
- * something to show: more sleep and exercise go with a better mood. All
+ * something to show: more sleep and exercise go with a better mood. From
+ * the last full quarter on, two more glasses of water a day, so the review
+ * sheet that the demo opens on shows a "shift above your usual level"
+ * (batch 2026-12-07; it uses no extra random numbers, so every other
+ * value is unchanged). All
  * times are local times in `timezone` chosen away from 02:00–03:00, so a
  * clock change never makes one impossible.
  */
@@ -64,6 +68,7 @@ function at(date: string, minutesAfterMidnight: number, timezone: string): strin
 
 export function generateDemoData(today: string, timezone: string): DemoData {
   const next = random(20261204)
+  const moreWaterFrom = lastFullQuarter(today).start
   const entries: DemoEntry[] = []
   const nights: DemoNight[] = []
   for (let date = demoFirstDay(today); date < today; date = addDays(date, 1)) {
@@ -90,7 +95,7 @@ export function generateDemoData(today: string, timezone: string): DemoData {
 
     // Water: 3 to 6 glasses of 250 or 500 ml between 09:00 and 18:00.
     if (next() >= 0.15) {
-      const glasses = 3 + Math.floor(next() * 4)
+      const glasses = 3 + Math.floor(next() * 4) + (date >= moreWaterFrom ? 2 : 0)
       for (let glass = 0; glass < glasses; glass++) {
         entries.push({ habit: 'water', value: next() < 0.6 ? 250 : 500, occurredStart: at(date, 9 * 60 + glass * 100, timezone), occurredEnd: null })
       }

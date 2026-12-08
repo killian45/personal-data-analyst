@@ -90,12 +90,12 @@ public class CheckInPlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** Shows one habit's notification now (to try it): { habitId }. */
+    /** Shows one reminder's notification now (to try it): { reminderId }. */
     @PluginMethod
     public void showNow(PluginCall call) {
-        String habitId = call.getString("habitId", "");
+        String reminderId = call.getString("reminderId", "");
         JSObject result = new JSObject();
-        result.put("shown", CheckInNotifier.showNow(getContext(), habitId == null ? "" : habitId));
+        result.put("shown", CheckInNotifier.showNow(getContext(), reminderId == null ? "" : reminderId));
         call.resolve(result);
     }
 

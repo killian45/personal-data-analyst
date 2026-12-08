@@ -14,7 +14,8 @@ import {
 import { NEW_PERSON_FEATURES, setFeatures, type FeatureSwitches } from '../settings/features'
 import { isAppleMobile } from '../platform/appleMobile'
 import { markWelcomeDone } from '../settings/welcome'
-import { createDemoData } from '../demo/demoData'
+import { createDemoData, demoReviewMeasureIds } from '../demo/demoData'
+import { loadReviewChoices, saveReviewChoices } from '../review/reviewChoices'
 import { createStarterHabits, STARTER_HABITS, type StarterHabit } from '../demo/starterHabits'
 import { deviceReportsTimezone, formatInTimezone, getDeviceTimezone, saveFallbackTimezone } from '../time/time'
 
@@ -25,7 +26,7 @@ import { TimezoneField } from './TimezoneField'
 interface WelcomeScreenProps {
   database: PersonalDataDatabase
   /** Called when the person finishes (the app is shown). */
-  /** 'demo' when the person chose demo data (the app then opens the Dashboard). */
+  /** 'demo' when the person chose demo data (the app then opens Dashboard › Review). */
   onDone: (how?: 'demo') => void
   /** Restarts the app (language change, new server); replaced in tests. */
   restart?: () => void
@@ -89,6 +90,9 @@ export function WelcomeScreen({ database, onDone, restart = () => window.locatio
     try {
       const zone = knowsTimezone ? getDeviceTimezone() : timezone
       await createDemoData(database, formatInTimezone(new Date().toISOString(), zone, 'yyyy-MM-dd'), zone)
+      // The demo opens on the review sheet (last full quarter) with its measures ticked.
+      const choices = loadReviewChoices()
+      saveReviewChoices({ ...choices, measureIds: demoReviewMeasureIds(await database.habits.toArray(), choices.measureIds) })
     } catch (caught) {
       console.error('Demo data could not be created:', caught)
       setError(t.demoFailed)

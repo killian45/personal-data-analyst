@@ -73,49 +73,74 @@ button:disabled {
  * equivalent. These rules are outside Tailwind's layers, so they take
  * precedence over the utility classes.
  *
- * Not remapped (they already work on dark backgrounds): text-white,
- * bg-blue-600, hover:bg-blue-700, focus:border-blue-500, border-blue-500.
+ * Not remapped (they already work on dark backgrounds): bg-red-600,
+ * hover:bg-red-700.
+ *
+ * No blue in dark mode (owner decision 2026-12-08, to limit blue light
+ * in the evening): every blue class becomes orange (buttons orange-700,
+ * 5.2:1 with white text; light orange for text on the dark background),
+ * and the browser's own blue (checkboxes, focus ring, selected text) is
+ * replaced too. Light mode keeps its blue. Charts: DARK_THEME in
+ * src/components/dashboard/chartTheme.ts. Habit colours chosen by the
+ * user are not changed.
+ *
+ * Warm greys in dark mode (owner decision 2026-12-08): the light-mode
+ * classes are slate (a slightly blue grey); in dark mode every grey is
+ * Tailwind's stone (warm) at the same step, and white text is stone-50
+ * (4.96:1 on the orange buttons). Contrast is unchanged to within 0.3.
  *
  * src/styles/darkMode.test.ts fails if a colour class is used in a
  * component without a mapping here. When it fails, add the class below.
  */
 @media (prefers-color-scheme: dark) {
   :root {
-    color: var(--color-slate-100);
-    background: var(--color-slate-950);
+    color: var(--color-stone-100);
+    background: var(--color-stone-950);
   }
 
   /* Neutral surfaces */
-  .bg-white { background-color: var(--color-slate-900); }
-  .bg-slate-50 { background-color: var(--color-slate-950); }
-  .bg-slate-100 { background-color: var(--color-slate-800); }
+  .bg-white { background-color: var(--color-stone-900); }
+  .bg-slate-50 { background-color: var(--color-stone-950); }
+  .bg-slate-100 { background-color: var(--color-stone-800); }
   .hover\:bg-white:hover,
   .hover\:bg-slate-50:hover,
-  .hover\:bg-slate-100:hover { background-color: var(--color-slate-800); }
+  .hover\:bg-slate-100:hover { background-color: var(--color-stone-800); }
 
   /* Neutral text */
   .text-slate-900,
-  .hover\:text-slate-900:hover { color: var(--color-slate-100); }
-  .text-slate-700 { color: var(--color-slate-300); }
-  .text-slate-600 { color: var(--color-slate-300); }
-  .text-slate-500 { color: var(--color-slate-400); }
-  .text-slate-400 { color: var(--color-slate-500); }
+  .hover\:text-slate-900:hover { color: var(--color-stone-100); }
+  .text-slate-700 { color: var(--color-stone-300); }
+  .text-slate-600 { color: var(--color-stone-300); }
+  .text-slate-500 { color: var(--color-stone-400); }
+  .text-slate-400 { color: var(--color-stone-500); }
 
   /* Neutral borders */
-  .border-slate-200 { border-color: var(--color-slate-800); }
-  .border-slate-300 { border-color: var(--color-slate-700); }
-  /* Fields: a visible edge (3.7:1 on slate-900), blue again when focused. */
-  :is(input, select, textarea).border-slate-300 { border-color: var(--color-slate-500); }
-  :is(input, select, textarea).focus\:border-blue-500:focus { border-color: var(--color-blue-500); }
+  .border-slate-200 { border-color: var(--color-stone-800); }
+  .border-slate-300 { border-color: var(--color-stone-700); }
+  /* Fields: a visible edge (3.65:1 on stone-900), orange when focused. */
+  :is(input, select, textarea).border-slate-300 { border-color: var(--color-stone-500); }
+  :is(input, select, textarea).focus\:border-blue-500:focus { border-color: var(--color-orange-500); }
 
-  /* Blue (links, information, focus) */
-  .text-blue-700 { color: var(--color-blue-300); }
-  .text-blue-900 { color: var(--color-blue-100); }
+  /* White text: warm white */
+  .text-white { color: var(--color-stone-50); }
+
+  /* Blue (buttons, links, information, focus) → orange in dark mode */
+  .bg-blue-600 { background-color: var(--color-orange-700); }
+  .hover\:bg-blue-700:hover { background-color: var(--color-orange-800); }
+  .border-blue-500,
+  .focus\:border-blue-500:focus { border-color: var(--color-orange-500); }
+  .text-blue-700 { color: var(--color-orange-300); }
+  .text-blue-900 { color: var(--color-orange-100); }
   .bg-blue-50,
-  .hover\:bg-blue-50:hover { background-color: var(--color-blue-950); }
-  .border-blue-200 { border-color: var(--color-blue-900); }
-  .border-blue-300 { border-color: var(--color-blue-800); }
-  .focus\:ring-blue-100:focus { --tw-ring-color: var(--color-blue-900); }
+  .hover\:bg-blue-50:hover { background-color: var(--color-orange-950); }
+  .border-blue-200 { border-color: var(--color-orange-900); }
+  .border-blue-300 { border-color: var(--color-orange-800); }
+  .focus\:ring-blue-100:focus { --tw-ring-color: var(--color-orange-900); }
+
+  /* The browser's own blue: checkboxes and radios, keyboard focus ring, selected text. */
+  :root { accent-color: var(--color-orange-500); }
+  :focus-visible { outline-color: var(--color-orange-400); }
+  ::selection { background-color: var(--color-orange-800); color: var(--color-white); }
 
   /* Red (errors, delete) */
   .text-red-700 { color: var(--color-red-300); }

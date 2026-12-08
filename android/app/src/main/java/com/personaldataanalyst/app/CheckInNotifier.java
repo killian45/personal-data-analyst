@@ -18,15 +18,20 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
- * Check-ins (Phase 2, user requests 2026-12-03 and 2026-12-04): a list of
- * habits, each with its own times. Schedules the next reminder and shows
- * one notification per habit with up to five value buttons.
+ * Check-ins (Phase 2, user requests 2026-12-03 and 2026-12-04; reminders
+ * with flexible repetition, batch 2026-12-07 phase 5): a list of
+ * reminders, several per habit possible, each with its own times, days
+ * (CheckInSchedule.Rule) and 1 to 5 buttons. Schedules the next reminder
+ * and shows one notification per habit with its value buttons.
+ * Settings saved by an older version (one item per habit, no "reminderId"
+ * and no "schedule") still work: every day, the habit id as reminder id.
  *
  * - Phone: a custom layout with the buttons in one row (a standard
  *   notification shows at most three buttons).
@@ -47,6 +52,7 @@ final class CheckInNotifier {
     static final String CHANNEL_ID = "check_ins";
     static final int NOTIFICATION_ID = 4201;
     static final String EXTRA_HABIT_ID = "habitId";
+    static final String EXTRA_REMINDER_ID = "reminderId";
     static final String EXTRA_VALUE_JSON = "valueJson";
     static final String EXTRA_LABEL = "label";
     static final String EXTRA_BUTTON = "button";
@@ -56,10 +62,13 @@ final class CheckInNotifier {
         R.id.checkin_button_1, R.id.checkin_button_2, R.id.checkin_button_3, R.id.checkin_button_4, R.id.checkin_button_5,
     };
 
-    /** One habit's check-ins (see src/checkIns/checkInPlugin.ts). */
+    /** One reminder (see src/checkIns/checkInPlugin.ts). */
     static final class Item {
+        String reminderId = "";
         String habitId = "";
         List<String> times = new ArrayList<>();
+        /** Null when the saved schedule is not valid: the reminder sends nothing. */
+        CheckInSchedule.Rule rule = CheckInSchedule.Rule.DAILY;
         List<String> labels = new ArrayList<>();
         /** Each value as JSON text: a number, true, or a quoted label. */
         List<String> valuesJson = new ArrayList<>();
@@ -67,7 +76,7 @@ final class CheckInNotifier {
         String text = "";
 
         boolean usable() {
-            return !habitId.isEmpty() && !labels.isEmpty() && !times.isEmpty();
+            return !habitId.isEmpty() && !labels.isEmpty() && !CheckInSchedule.parseTimes(times).isEmpty() && rule != null;
         }
     }
 
@@ -77,9 +86,22 @@ final class CheckInNotifier {
         String channelName = "Check-ins";
         List<Item> items = new ArrayList<>();
 
-        Item item(String habitId) {
+        /**
+         * The reminder with this id. Settings saved by an older version have
+         * no reminder ids: the app calls their reminders "v1-<habit id>"
+         * (src/checkIns/checkInSettings.ts), so that name, or the bare
+         * habit id, finds the habit's item.
+         */
+        Item item(String id) {
+            for (Item item : items) if (item.reminderId.equals(id)) return item;
+            String habitId = id.startsWith("v1-") ? id.substring(3) : id;
             for (Item item : items) if (item.habitId.equals(habitId)) return item;
             return null;
+        }
+
+        boolean hasUsable(String habitId) {
+            for (Item item : items) if (item.habitId.equals(habitId) && item.usable()) return true;
+            return false;
         }
     }
 
@@ -106,8 +128,12 @@ final class CheckInNotifier {
     private static Item readItem(JSONObject object) throws JSONException {
         Item item = new Item();
         item.habitId = object.optString("habitId", "");
+        item.reminderId = object.optString("reminderId", item.habitId);
         JSONArray times = object.optJSONArray("times");
         if (times != null) for (int i = 0; i < times.length(); i++) item.times.add(times.getString(i));
+        // Missing schedule (settings saved before 2026-12-07): every day, as before.
+        JSONObject schedule = object.optJSONObject("schedule");
+        item.rule = schedule == null ? CheckInSchedule.Rule.DAILY : readRule(schedule);
         JSONArray buttons = object.optJSONArray("buttons");
         if (buttons != null) {
             for (int i = 0; i < buttons.length() && i < MAX_BUTTONS; i++) {
@@ -122,15 +148,40 @@ final class CheckInNotifier {
         return item;
     }
 
-    /** All the times of the usable habits (for the next alarm). */
-    private static List<LocalTime> allTimes(Config config) {
-        List<LocalTime> times = new ArrayList<>();
-        for (Item item : config.items) if (item.usable()) times.addAll(CheckInSchedule.parseTimes(item.times));
-        return times;
+    private static Set<Integer> readDays(JSONObject schedule) throws JSONException {
+        JSONArray array = schedule.optJSONArray("days");
+        if (array == null) return null;
+        Set<Integer> days = new HashSet<>();
+        for (int i = 0; i < array.length(); i++) {
+            Object day = array.get(i);
+            if (!(day instanceof Integer)) return null;
+            days.add((Integer) day);
+        }
+        return days;
+    }
+
+    /** The saved schedule; null when it is not valid (the reminder then sends nothing). */
+    static CheckInSchedule.Rule readRule(JSONObject schedule) throws JSONException {
+        switch (schedule.optString("kind", "")) {
+            case "daily":
+                return CheckInSchedule.Rule.DAILY;
+            case "weekdays":
+                return CheckInSchedule.Rule.weekdays(readDays(schedule));
+            case "everyNDays":
+                return CheckInSchedule.Rule.everyNDays(schedule.optInt("every", 0), CheckInSchedule.parseDate(schedule.optString("from", null)));
+            case "everyNWeeks":
+                return CheckInSchedule.Rule.everyNWeeks(schedule.optInt("every", 0), readDays(schedule), CheckInSchedule.parseDate(schedule.optString("from", null)));
+            case "monthDays":
+                return CheckInSchedule.Rule.monthDays(readDays(schedule));
+            default:
+                return null;
+        }
     }
 
     static boolean usable(Config config) {
-        return config != null && config.enabled && !allTimes(config).isEmpty();
+        if (config == null || !config.enabled) return false;
+        for (Item item : config.items) if (item.usable()) return true;
+        return false;
     }
 
     static void ensureChannel(Context context, String name) {
@@ -150,15 +201,23 @@ final class CheckInNotifier {
         alarms.cancel(alarmIntent(context));
         Config config = readConfig(context);
         if (!usable(config)) return null;
-        Long next = CheckInSchedule.nextTrigger(allTimes(config), ZoneId.systemDefault(), System.currentTimeMillis());
+        ZoneId zone = ZoneId.systemDefault();
+        long now = System.currentTimeMillis();
+        Long next = null;
+        for (Item item : config.items) {
+            if (!item.usable()) continue;
+            Long at = CheckInSchedule.nextTrigger(CheckInSchedule.parseTimes(item.times), item.rule, zone, now);
+            if (at != null && (next == null || at < next)) next = at;
+        }
         if (next == null) return null;
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, alarmIntent(context));
         return next;
     }
 
     /**
-     * An alarm fired: shows every habit with a check-in since the last one
-     * handled (at most 2 hours ago), then remembers that all up to now are
+     * An alarm fired: shows every reminder with a check-in since the last
+     * one handled (at most 2 hours ago; one notification per habit, the
+     * first due reminder of the list), then remembers that all up to now are
      * handled.
      */
     static void showDue(Context context) {
@@ -166,10 +225,12 @@ final class CheckInNotifier {
         long now = System.currentTimeMillis();
         if (usable(config)) {
             long start = CheckInSchedule.windowStart(CheckInStore.readLastHandled(context), now);
+            Set<String> shownHabits = new HashSet<>();
             for (Item item : config.items) {
-                if (!item.usable()) continue;
-                if (CheckInSchedule.latestDue(CheckInSchedule.parseTimes(item.times), ZoneId.systemDefault(), start, now) != null) {
+                if (!item.usable() || shownHabits.contains(item.habitId)) continue;
+                if (CheckInSchedule.latestDue(CheckInSchedule.parseTimes(item.times), item.rule, ZoneId.systemDefault(), start, now) != null) {
                     show(context, config, item);
+                    shownHabits.add(item.habitId);
                 }
             }
         }
@@ -191,16 +252,16 @@ final class CheckInNotifier {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         for (StatusBarNotification shown : manager.getActiveNotifications()) {
             if (shown.getId() != NOTIFICATION_ID) continue;
-            Item item = config == null || shown.getTag() == null ? null : config.item(shown.getTag());
-            if (item == null || !item.usable()) manager.cancel(shown.getTag(), NOTIFICATION_ID);
+            if (config == null || shown.getTag() == null || !config.hasUsable(shown.getTag())) manager.cancel(shown.getTag(), NOTIFICATION_ID);
         }
     }
 
     private static PendingIntent tapIntent(Context context, Item item, int index) {
         Intent intent = new Intent(context, CheckInTapReceiver.class);
-        // A distinct address per habit and button, so each keeps its own extras.
-        intent.setData(new Uri.Builder().scheme("pda-checkin").authority("tap").appendPath(item.habitId).appendPath(String.valueOf(index)).build());
+        // A distinct address per reminder and button, so each keeps its own extras.
+        intent.setData(new Uri.Builder().scheme("pda-checkin").authority("tap").appendPath(item.habitId).appendPath(item.reminderId).appendPath(String.valueOf(index)).build());
         intent.putExtra(EXTRA_HABIT_ID, item.habitId);
+        intent.putExtra(EXTRA_REMINDER_ID, item.reminderId);
         intent.putExtra(EXTRA_VALUE_JSON, item.valuesJson.get(index));
         intent.putExtra(EXTRA_LABEL, item.labels.get(index));
         intent.putExtra(EXTRA_BUTTON, index);
@@ -223,15 +284,15 @@ final class CheckInNotifier {
         return views;
     }
 
-    /** Shows this habit's check-in now, from the saved settings (to try it). False when it cannot be shown. */
-    static boolean showNow(Context context, String habitId) {
+    /** Shows this reminder's check-in now, from the saved settings (to try it). False when it cannot be shown. */
+    static boolean showNow(Context context, String reminderId) {
         Config config = readConfig(context);
-        Item item = config == null ? null : config.item(habitId);
+        Item item = config == null ? null : config.item(reminderId);
         if (item == null || item.habitId.isEmpty() || item.labels.isEmpty()) return false;
         return show(context, config, item);
     }
 
-    /** Shows (or replaces) one habit's check-in notification. False when it cannot be shown. */
+    /** Shows (or replaces) the habit's check-in notification for this reminder. False when it cannot be shown. */
     private static boolean show(Context context, Config config, Item item) {
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
         if (!manager.areNotificationsEnabled()) return false;

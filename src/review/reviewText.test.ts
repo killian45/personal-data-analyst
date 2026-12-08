@@ -22,6 +22,7 @@ Made on 04/12/2026 on this device, without AI. Period of 10 days. Values are ave
 
 - **This period**: 4 per day on average · 6 of 10 days with data
 - **Previous period (21/06/2026 – 30/06/2026)**: 3 per day on average · 5 of 10 days with data · this period: 1 higher (+33%)
+- **Usual range**: Not enough data for this check
 
 ### Meditated
 
@@ -33,11 +34,15 @@ Made on 04/12/2026 on this device, without AI. Period of 10 days. Values are ave
 
 - **This period**: 00:00 on average · 5 of 10 nights with data
 - **Previous period (21/06/2026 – 30/06/2026)**: 23:30 on average · 5 of 10 nights with data · this period: 30 min later
+- **Usual range**: Not enough data for this check
 
 ### Steps
 
 - **This period**: not enough data · 4 of 10 days with data
 - **Previous period (21/06/2026 – 30/06/2026)**: not enough data · 0 of 10 days with data · not enough data to compare
+- **Usual range**: Not enough data for this check
+
+*Usual range: compares this period with the compared period (individuals chart: the usual average ± 2.66 × the average change from one day to the next, counted only between two days in a row that both have data). A shift means 8 or more days with data in a row on the same side of the usual average. It needs at least 20 days with data in the compared period (10 of them pairs of days in a row) and 8 in this period; done / not done habits are not checked. It describes the figures and does not say why they changed. When a value depends on the day before (for example habits that come in streaks), such signals appear more often than they should.*
 
 ## Goals
 

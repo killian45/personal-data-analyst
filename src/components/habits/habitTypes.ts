@@ -18,6 +18,10 @@ export interface HabitFormValues {
   color: string
   dailyAggregation: 'sum' | 'mean'
   target: string
+  /** Edit form only: "A day with no entry counts as 0" (src/habits/emptyDays.ts). */
+  emptyDayZero: boolean
+  /** Its start date as typed (dd/mm/yyyy). */
+  emptyDayFrom: string
 }
 
 export const INITIAL_FORM: HabitFormValues = {
@@ -28,4 +32,6 @@ export const INITIAL_FORM: HabitFormValues = {
   color: '#2563eb',
   dailyAggregation: 'sum',
   target: '',
+  emptyDayZero: false,
+  emptyDayFrom: '',
 }

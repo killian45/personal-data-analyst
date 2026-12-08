@@ -52,7 +52,7 @@ describe('SleepLogger', () => {
       startUtc: '2026-11-08T22:30:00.000Z',
       endUtc: '2026-11-09T06:15:00.000Z',
       timezone: 'Europe/Paris',
-      comment: 'Next experiment: Woke once',
+      comment: 'Why: Woke once',
     })
     expect(await screen.findByRole('status')).toHaveTextContent('Saved: 8 Nov, 23:30 → 9 Nov, 07:15 (7 h 45 min in bed).')
   })

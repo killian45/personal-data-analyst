@@ -22,6 +22,8 @@ import { conflictId, resolveConflict, runSyncRound, type SyncRoundResult } from 
 import { uploadContent } from './merge'
 import { SyncServerError } from './server'
 import { createMemoryServer, type MemoryServer } from './testing/memoryServer'
+import { loadEmptyDayRules, saveEmptyDayRule } from '../database/emptyDayRules'
+import { parseEmptyDayRules } from '../habits/emptyDays'
 
 const USER = 'user-1'
 let dataKey: CryptoKey
@@ -248,6 +250,38 @@ describe('changes between devices', () => {
     expect(await contents(db)).toEqual(await contents(deviceB))
     expect((await deviceB.entries.get(morning.id))?.comment).toBe('Edited on A')
     expect((await db.habits.get(water.id))?.color).toBe('#16a34a')
+  })
+
+  it('an "empty day counts as 0" rule reaches the other device, and editing the habit there keeps it', async () => {
+    const { water } = await syncedPair()
+    await saveEmptyDayRule(water.id, { from: '2026-11-01', until: null })
+
+    await syncOk(db)
+    await syncOk(deviceB)
+    const onB = await deviceB.settings.get('habits.emptyDayZero')
+    expect(parseEmptyDayRules(onB?.value ?? '')).toEqual({ [water.id]: { from: '2026-11-01', until: null } })
+
+    // The habit itself is edited on B (as an older app version would): the rule is a separate record.
+    await editOnB('habits', water.id, { name: 'Water (renamed)' })
+    await syncOk(deviceB)
+    await syncOk(db)
+    expect((await db.habits.get(water.id))?.name).toBe('Water (renamed)')
+    expect(await loadEmptyDayRules()).toEqual({ [water.id]: { from: '2026-11-01', until: null } })
+  })
+
+  it('an invalid rule from the server is kept as a problem, never applied', async () => {
+    const { water } = await syncedPair()
+    await saveEmptyDayRule(water.id, { from: '2026-11-01', until: null })
+    await syncOk(db)
+    await syncOk(deviceB)
+
+    await editOnB('settings', 'habits.emptyDayZero', { value: '{"x":{"from":"2026-02-30","until":null}}' })
+    await syncOk(deviceB)
+    await syncOk(db)
+
+    expect(await loadEmptyDayRules()).toEqual({ [water.id]: { from: '2026-11-01', until: null } })
+    const problems = await db.syncConflicts.toArray()
+    expect(problems.some((problem) => problem.kind === 'invalid-remote' && problem.recordId === 'habits.emptyDayZero')).toBe(true)
   })
 
   it('removing a sleep target reaches the other device as a removal', async () => {

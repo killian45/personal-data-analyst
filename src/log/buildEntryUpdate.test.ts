@@ -116,6 +116,20 @@ describe('buildEntryUpdate', () => {
     expect(changes).toEqual({ comment: 'Why: good news' })
   })
 
+  it('shows "Why:" only for an entry without comment (owner decision 2026-12-07)', () => {
+    expect(initialEditForm(labelEntry).comment).toBe('Why: ')
+  })
+
+  it('keeps an existing comment with old prompt words exactly as it is', () => {
+    const old = { ...labelEntry, comment: 'Why: tired\nIncreased: coffee\nNext experiment: tea' }
+    const form = initialEditForm(old)
+    expect(form.comment).toBe(old.comment)
+    expect(buildEntryUpdate(old, mood, form).changes).toEqual({})
+    expect(buildEntryUpdate(old, mood, { ...form, comment: `${old.comment}\nDecreased: sugar` }).changes).toEqual({
+      comment: 'Why: tired\nIncreased: coffee\nNext experiment: tea\nDecreased: sugar',
+    })
+  })
+
   it('changing only the comment keeps the exact original time (with seconds)', () => {
     const { changes } = buildEntryUpdate(numberEntry, water, {
       ...initialEditForm(numberEntry),

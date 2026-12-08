@@ -79,7 +79,7 @@ describe('StopwatchSessionLogger', () => {
       occurredStart: '2026-11-09T07:00:00.000Z',
       occurredEnd: '2026-11-09T08:05:00.000Z',
       timezone: 'Europe/Paris',
-      comment: 'Next experiment: Novel',
+      comment: 'Why: Novel',
     })
     expect(await screen.findByRole('status')).toHaveTextContent(
       'Saved a 1 h 05 min session starting 9 Nov, 08:00.',

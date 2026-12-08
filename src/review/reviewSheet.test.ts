@@ -22,7 +22,7 @@ describe('buildReviewSheet (hand-calculated figures)', () => {
   it('number: mean of the days with data (a missing day is not a zero), change and percent', () => {
     const [line] = buildReviewSheet(input({ measureIds: [mood.id] })).measures
     // 1+2+3+4+5+9 = 24 over 6 days (the null day is left out; with it as 0 the mean would be 3.43).
-    expect(line.current).toEqual({ range: RANGE, days: 10, daysWithData: 6, daysDone: null, value: 4 })
+    expect(line.current).toEqual({ range: RANGE, days: 10, daysWithData: 6, filledDays: 0, daysDone: null, value: 4 })
     expect(line.previous).toMatchObject({ days: 10, daysWithData: 5, value: 3, insufficient: false, absolute: 1 })
     expect(line.previous.percent).toBeCloseTo(33.333, 3)
     // No data a year earlier: left out.

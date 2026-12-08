@@ -37,14 +37,13 @@ import { HEALTH_DAILY_KINDS, HEALTH_LABELS } from '../../healthData/healthData'
 import type { HealthKind } from '../../healthData/healthData'
 import { exerciseSummary, healthSeries } from '../../healthData/healthDaily'
 import { spendingSummary } from '../../ynab/ynabDaily'
-import { describeDisplayTimezone, resolveDisplayZone } from '../../settings/displayTimezone'
+import { describeDisplayTimezone, displayToday } from '../../settings/displayTimezone'
 import { SPENDING_CATEGORY_PREFIX } from '../../goals/goalMeasures'
 import { bandsIn, goalBands, goalMeasureIds, soleLevel } from '../../goals/goalRange'
 import { formatDuration } from '../../stopwatch/duration'
 import { describe } from '../../stats/descriptive'
 import { stopwatchSummary } from '../../stats/habitSummaries'
 import type { DateRange } from '../../stats/delta'
-import { getDeviceTimezone, utcToLocalDateTime } from '../../time/time'
 import { formatNumber, messages } from '../../i18n'
 import { isFeatureOn } from '../../settings/features'
 
@@ -59,6 +58,7 @@ import { PanelVisibilityControls } from './PanelVisibilityControls'
 import { PeriodNavigator } from './PeriodNavigator'
 import { shiftRange, smallStep, rangeLength, swipeMove } from '../../dashboard/periods'
 import type { PanelChoice } from './PanelVisibilityControls'
+import { allowsEmptyDayRule, countFilled } from '../../habits/emptyDays'
 
 const PRESETS: readonly RangePreset[] = ['7d', '30d', '90d', 'custom']
 
@@ -66,8 +66,7 @@ const AGGREGATIONS: readonly Aggregation[] = ['day', 'week', 'month']
 
 /** Today's date in the display timezone (device timezone when showing event timezones). */
 function today(data: DashboardData): string {
-  const device = getDeviceTimezone()
-  return utcToLocalDateTime(new Date().toISOString(), resolveDisplayZone(data.displayTimezone, device, device)).slice(0, 10)
+  return displayToday(data.displayTimezone)
 }
 
 /**
@@ -407,6 +406,8 @@ function DashboardSections({
   data, range, aggregation, sleep, onMetricsChange, onMove, onHiddenChange, onScreenTimeAppsChange, onYnabCategoriesChange, showAiSummaryChoice, onLocationMeasureChange, onAwayPlaceChange, onPlaceRename,
 }: SectionsProps) {
   const t = messages().dashboard
+  // Same day as buildMeasures uses for the "empty day counts as 0" rules.
+  const todayDate = today(data)
   const nights = data.sleep.nights.filter((night) => night.nightDate >= range.start && night.nightDate <= range.end)
   const naps = data.sleep.naps.filter((nap) => nap.nightDate >= range.start && nap.nightDate <= range.end)
   const sessionCount = new Set(nights.flatMap((night) => night.sessionIds)).size
@@ -945,7 +946,7 @@ function DashboardSections({
       )
     }
 
-    const daily = habitDailyObservations(habit, entries, data.displayTimezone)
+    const daily = habitDailyObservations(habit, entries, data.displayTimezone, { rules: data.emptyDayRules, today: todayDate })
     const daysInRange = inRange(daily, range)
     // Same date rule as the daily values (display timezone).
     const entryCount = entries.filter((entry) => {
@@ -963,12 +964,16 @@ function DashboardSections({
           range={range}
           aggregation={aggregation}
           entryCount={entryCount}
+          emptyDaysRule={Boolean(data.emptyDayRules[habit.id])}
           order={order}
         />
       )
     }
 
-    const trace = t.habits.basedOn(daysInRange.length, entryCount) +
+    const filledDays = countFilled(daysInRange)
+    const ruleOn = Boolean(data.emptyDayRules[habit.id]) && allowsEmptyDayRule(habit)
+    const trace = t.habits.basedOn(daysInRange.length - filledDays, entryCount) +
+      (ruleOn ? ` ${t.habits.emptyDaysNote(filledDays)}` : '') +
       (habit.type === 'number' ? t.habits.dailyNumber(habit.dailyAggregation === 'mean') : t.habits.dailyStopwatch)
 
     const stopwatch = habit.type === 'stopwatch'

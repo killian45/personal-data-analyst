@@ -16,6 +16,16 @@ function bodyRows() {
   return within(body).getAllByRole('row')
 }
 
+/** The in-row delete question that is open (there is at most one). */
+function confirmation() {
+  return screen.getByRole('group', { name: /^Delete .*\?$/ })
+}
+
+/** Answers "Delete" in the open in-row question. */
+async function confirmDelete() {
+  await userEvent.click(within(confirmation()).getByRole('button', { name: 'Delete' }))
+}
+
 describe('PersonalDataLog', () => {
   beforeEach(async () => {
     await db.delete()
@@ -332,6 +342,7 @@ describe('PersonalDataLog', () => {
 
       const firstRow = bodyRows()[0]
       await userEvent.click(within(firstRow).getByRole('button', { name: /^Delete Water/ }))
+      await confirmDelete()
 
       expect(await screen.findByText(/^Deleted: Water/)).toBeInTheDocument()
       expect(screen.getByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
@@ -345,12 +356,86 @@ describe('PersonalDataLog', () => {
       expect((await db.entries.get(kept.id))?.deletedAt).toBeNull()
     })
 
+    it('asks inside the row, naming the entry exactly, before deleting', async () => {
+      const mood = await createHabit({ name: 'Mood', type: 'number' })
+      const kept = await createEntry({ habitId: mood.id, value: 3, occurredStart: '2026-12-06T07:12:00.000Z', timezone: 'Europe/Paris' })
+      const removed = await createEntry({ habitId: mood.id, value: 4, occurredStart: '2026-12-07T07:12:00.000Z', timezone: 'Europe/Paris' })
+
+      render(<PersonalDataLog />)
+
+      await screen.findByText('Showing 1–2 of 2 entries')
+
+      const firstRow = bodyRows()[0]
+      await userEvent.click(within(firstRow).getByRole('button', { name: /^Delete Mood/ }))
+
+      // Nothing is deleted yet; the question is in that row and names it.
+      const question = within(firstRow).getByRole('group', { name: 'Delete Mood · 4 · 07/12/2026 08:12?' })
+      expect(within(question).getByText('Delete Mood · 4 · 07/12/2026 08:12?')).toBeInTheDocument()
+      expect(within(question).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+      expect((await db.entries.get(removed.id))?.deletedAt).toBeNull()
+
+      await confirmDelete()
+
+      expect(await screen.findByText('Deleted: Mood · 4 · 07/12/2026 08:12.')).toBeInTheDocument()
+      expect((await db.entries.get(removed.id))?.deletedAt).not.toBeNull()
+      expect((await db.entries.get(kept.id))?.deletedAt).toBeNull()
+      expect(screen.queryByRole('group', { name: /^Delete .*\?$/ })).not.toBeInTheDocument()
+    })
+
+    it('deletes nothing when cancelled with Cancel or Escape', async () => {
+      const { entry } = await setupWater()
+
+      render(<PersonalDataLog />)
+
+      const deleteButton = await screen.findByRole('button', { name: /^Delete Water/ })
+      await userEvent.click(deleteButton)
+      await userEvent.click(within(confirmation()).getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByRole('group', { name: /^Delete .*\?$/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^Delete Water/ })).toHaveFocus()
+
+      await userEvent.click(screen.getByRole('button', { name: /^Delete Water/ }))
+      expect(confirmation()).toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+
+      expect(screen.queryByRole('group', { name: /^Delete .*\?$/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^Delete Water/ })).toHaveFocus()
+      expect(screen.queryByText(/^Deleted:/)).not.toBeInTheDocument()
+      expect((await db.entries.get(entry.id))?.deletedAt).toBeNull()
+      expect(screen.getByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
+    })
+
+    it('keeps only one question open at a time', async () => {
+      const water = await createHabit({ name: 'Water', type: 'number' })
+      const older = await createEntry({ habitId: water.id, value: 1, occurredStart: '2026-11-08T08:00:00.000Z', timezone: 'Europe/Paris' })
+      const newer = await createEntry({ habitId: water.id, value: 2, occurredStart: '2026-11-09T08:00:00.000Z', timezone: 'Europe/Paris' })
+
+      render(<PersonalDataLog />)
+
+      await screen.findByText('Showing 1–2 of 2 entries')
+
+      const [firstRow, secondRow] = bodyRows()
+      await userEvent.click(within(firstRow).getByRole('button', { name: /^Delete Water/ }))
+      await userEvent.click(within(secondRow).getByRole('button', { name: /^Delete Water/ }))
+
+      expect(screen.getAllByRole('group', { name: /^Delete .*\?$/ })).toHaveLength(1)
+      expect(within(secondRow).getByRole('group')).toHaveAccessibleName('Delete Water · 1 · 08/11/2026 09:00?')
+      expect(within(firstRow).queryByRole('group')).not.toBeInTheDocument()
+
+      await confirmDelete()
+
+      expect(await screen.findByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
+      expect((await db.entries.get(older.id))?.deletedAt).not.toBeNull()
+      expect((await db.entries.get(newer.id))?.deletedAt).toBeNull()
+    })
+
     it('keeps Undo available after deleting the last entry', async () => {
       const { entry } = await setupWater()
 
       render(<PersonalDataLog />)
 
       await userEvent.click(await screen.findByRole('button', { name: /^Delete Water/ }))
+      await confirmDelete()
 
       expect(await screen.findByText('No entries yet. Log your first entry on the Log page.')).toBeInTheDocument()
       expect(screen.getByText(/^Deleted: Water/)).toBeInTheDocument()
@@ -367,6 +452,7 @@ describe('PersonalDataLog', () => {
       render(<PersonalDataLog />)
 
       await userEvent.click(await screen.findByRole('button', { name: /^Delete Water/ }))
+      await confirmDelete()
       await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
 
       expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
@@ -434,6 +520,8 @@ describe('PersonalDataLog', () => {
       render(<PersonalDataLog />)
 
       await userEvent.click(await screen.findByRole('button', { name: /^Delete Sleep/ }))
+      expect(confirmation()).toHaveAccessibleName(/^Delete Sleep · /)
+      await confirmDelete()
 
       expect(await screen.findByText(/^Deleted: Sleep/)).toBeInTheDocument()
       expect((await db.sleepSessions.get(session.id))?.deletedAt).not.toBeNull()
@@ -470,6 +558,8 @@ describe('PersonalDataLog', () => {
       render(<PersonalDataLog />)
 
       await userEvent.click(await screen.findByRole('button', { name: /^Delete Screen time/ }))
+      expect(confirmation()).toHaveAccessibleName(/^Delete Screen time · .* · 09\/11\/2026 /)
+      await confirmDelete()
       expect(await screen.findByText('No entries yet. Log your first entry on the Log page.')).toBeInTheDocument()
       expect((await db.externalSamples.get('st-9'))?.deletedAt).not.toBeNull()
 
@@ -494,6 +584,8 @@ describe('PersonalDataLog', () => {
       expect(bodyRows()).toHaveLength(2)
 
       await userEvent.click(screen.getAllByRole('button', { name: /^Delete Location/ })[0])
+      expect(confirmation()).toHaveAccessibleName(/^Delete Location · /)
+      await confirmDelete()
       expect(await screen.findByText('Showing 1–1 of 1 entry')).toBeInTheDocument()
       await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
       expect(await screen.findByText('Entry restored.')).toBeInTheDocument()

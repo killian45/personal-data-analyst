@@ -14,6 +14,9 @@ import { cleanValues, mean, MIN_OBSERVATIONS } from '../stats/descriptive'
 import { daysBetween } from '../stats/subjects'
 
 import { comparisonPeriod, yearEarlierPeriod } from './reviewPeriod'
+import { countFilled } from '../habits/emptyDays'
+import { usualRange } from './usualRange'
+import type { UsualRangeCheck } from './usualRange'
 
 /**
  * The figures of the review sheet (Phase 3, spec "Review sheet",
@@ -35,6 +38,8 @@ export interface PeriodFigure {
   range: DateRange
   days: number
   daysWithData: number
+  /** Of daysWithData: days without an entry counted as 0 (habit rule). */
+  filledDays: number
   /** Checkbox habits: days marked done (null for other kinds). */
   daysDone: number | null
   /** Mean of the daily values; null with fewer than 5 days with data. */
@@ -55,6 +60,11 @@ export interface MeasureLine {
   previous: ComparisonFigure
   /** null when the same dates one year earlier have no data. */
   yearEarlier: ComparisonFigure | null
+  /**
+   * Usual-range check against the comparison period (src/review/usualRange.ts);
+   * null for checkbox measures (not applied to done / not done data).
+   */
+  usualRange: UsualRangeCheck | null
 }
 
 export interface GoalLine {
@@ -97,12 +107,14 @@ export interface ReviewInput {
 }
 
 function figure(measure: Measure, range: DateRange): PeriodFigure & { values: (number | null)[] } {
-  const values = inRange(measure.daily, range).map((observation) => observation.value)
+  const observations = inRange(measure.daily, range)
+  const values = observations.map((observation) => observation.value)
   const valid = cleanValues(values).values
   return {
     range,
     days: daysBetween(range.start, range.end) + 1,
     daysWithData: valid.length,
+    filledDays: countFilled(observations),
     daysDone: measure.kind === 'binary' ? valid.filter((value) => value === 1).length : null,
     value: valid.length >= MIN_OBSERVATIONS ? mean(valid) : null,
     values,
@@ -138,6 +150,7 @@ export function buildReviewSheet(input: ReviewInput): ReviewSheet {
       current,
       previous: compare(measure, values, previousRange),
       yearEarlier: year.daysWithData > 0 ? year : null,
+      usualRange: measure.kind === 'binary' ? null : usualRange(measure.daily, previousRange, range),
     })
   }
 

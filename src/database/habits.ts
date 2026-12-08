@@ -4,6 +4,11 @@ import { messages } from '../i18n'
 import { initialSyncFields, nextSyncFields } from './sync'
 import type { Habit } from './types'
 import { validateHabitDefinition } from './validation'
+import { getSettingValue, putSetting } from './settings'
+import { allowsEmptyDayRule, EMPTY_DAY_RULES_KEY, parseEmptyDayRules, rulesAfterArchive, serializeEmptyDayRules } from '../habits/emptyDays'
+import type { EmptyDayRule } from '../habits/emptyDays'
+import { saveEmptyDayRule } from './emptyDayRules'
+import { formatInTimezone, getDeviceTimezone } from '../time/time'
 
 import type { HabitDefinitionInput } from './validation'
 
@@ -159,11 +164,17 @@ export async function updateHabit(
   )
 }
 
+/**
+ * Archives or brings back a habit. In the same step, its "A day with no
+ * entry counts as 0" rule (if any) stops the day before the archive day
+ * (device's date), or no longer stops when the habit is brought back.
+ */
 export async function setHabitArchived(
   id: string,
   archived: boolean,
+  now = new Date(),
 ): Promise<Habit> {
-  return db.transaction('rw', db.habits, db.activeTimers, async () => {
+  return db.transaction('rw', db.habits, db.activeTimers, db.settings, async () => {
     const existingHabit = await db.habits.get(id)
 
     if (!existingHabit || existingHabit.deletedAt !== null) {
@@ -185,13 +196,28 @@ export async function setHabitArchived(
       archived,
       sortOrder,
       ...nextSyncFields(existingHabit),
-      updatedAt: new Date().toISOString(),
+      updatedAt: now.toISOString(),
     }
 
     await db.habits.put(updatedHabit)
+    await stopEmptyDayRuleAtArchive(id, archived, now)
 
     return updatedHabit
   })
+}
+
+async function stopEmptyDayRuleAtArchive(habitId: string, archived: boolean, now: Date): Promise<void> {
+  const stored = await getSettingValue(EMPTY_DAY_RULES_KEY)
+  if (stored === null) return
+  const rules = parseEmptyDayRules(stored)
+  if (rules === null) {
+    // Cannot happen in practice (sync and restore check it). Never overwrite it, never block archiving.
+    console.error('Empty-day rules unreadable; archive date not recorded.')
+    return
+  }
+  const archiveDay = formatInTimezone(now.toISOString(), getDeviceTimezone(), 'yyyy-MM-dd')
+  const next = rulesAfterArchive(rules, habitId, archived, archiveDay)
+  if (next !== rules) await putSetting(EMPTY_DAY_RULES_KEY, serializeEmptyDayRules(next), now)
 }
 
 export async function deleteHabit(id: string): Promise<void> {
@@ -316,5 +342,22 @@ export async function reorderHabits(
         }
       }),
     )
+  })
+}
+
+/**
+ * Saves the habit edit form in one step: the habit's changes and its
+ * "A day with no entry counts as 0" rule (removed when the habit can no
+ * longer have one, e.g. a number habit changed to a daily average).
+ */
+export async function updateHabitAndEmptyDayRule(
+  id: string,
+  changes: UpdateHabitInput,
+  rule: EmptyDayRule | null,
+): Promise<Habit> {
+  return db.transaction('rw', db.habits, db.entries, db.activeTimers, db.settings, async () => {
+    const habit = await updateHabit(id, changes)
+    await saveEmptyDayRule(id, allowsEmptyDayRule(habit) ? rule : null)
+    return habit
   })
 }

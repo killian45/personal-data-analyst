@@ -15,6 +15,7 @@ import { screenTimeSample } from '../../screenTime/testScreenTime'
 
 import { parseBackup } from './parseBackup'
 import { applyRestore, countAdditions, previewRestore } from './restore'
+import { loadEmptyDayRules, saveEmptyDayRule } from '../../database/emptyDayRules'
 
 const START = '2026-11-09T08:00:00.000Z'
 
@@ -424,6 +425,21 @@ describe('backup restore', () => {
       expect(invalid.settings.invalid[0].reason).toBe('invalid place names')
       const place = await planFor({ settings: [{ key: 'dashboard.locationAwayPlace', value: '', updatedAt: START }] })
       expect(place.settings.invalid[0].reason).toBe('invalid place for "time away from"')
+    })
+
+    it('restores the "empty day counts as 0" rules and refuses invalid ones', async () => {
+      const study = await createHabit({ name: 'Study', type: 'stopwatch' })
+      await saveEmptyDayRule(study.id, { from: '2026-11-01', until: null })
+      const text = serializeBackup(await createBackup())
+      await clearAll()
+
+      const plan = await previewRestore(text)
+      expect(plan.settings.invalid).toEqual([])
+      await applyRestore(plan)
+      expect(await loadEmptyDayRules()).toEqual({ [study.id]: { from: '2026-11-01', until: null } })
+
+      const invalid = await planFor({ settings: [{ key: 'habits.emptyDayZero', value: '{"x":{"from":"2026-02-30","until":null}}', updatedAt: START }] })
+      expect(invalid.settings.invalid[0].reason).toBe('invalid "a day with no entry counts as 0" rules')
     })
 
     it('validates formulas (refuses invalid or unsafe ones)', async () => {

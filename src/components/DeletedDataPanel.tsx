@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { restoreInteraction } from '../database/contactInteractions'
 import { restoreContact } from '../database/contacts'
@@ -8,7 +8,7 @@ import { restoreHabit } from '../database/habits'
 import { restoreSleepSession } from '../database/sleepSessions'
 import { loadDeletedData } from '../deleted/loadDeletedData'
 import type { DeletedData, DeletedSleep } from '../deleted/loadDeletedData'
-import { HABIT_TYPE_LABELS } from '../log/logRows'
+import { describeRowForDelete, HABIT_TYPE_LABELS } from '../log/logRows'
 import { resolveDisplayZone } from '../settings/displayTimezone'
 import type { DisplayTimezone } from '../settings/displayTimezone'
 import { formatInTimezone, getDeviceTimezone } from '../time/time'
@@ -26,15 +26,97 @@ const PAGE_SIZE = 50
 const buttonClass =
   'rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50'
 
+interface RestoreControlProps {
+  /** Whether this row's question is open (one at a time in the panel). */
+  open: boolean
+  onOpen: () => void
+  onCancel: () => void
+  onConfirm: () => void
+  /** Accessible name of the Restore button, e.g. "Restore habit Gym". */
+  label: string
+  /** The question, e.g. "Restore habit Gym and its 12 entries?". */
+  question: string
+  disabled: boolean
+  busy: boolean
+}
+
 /**
- * Shows deleted habits and entries and lets the user restore them.
- * Deleted data is never erased: it stays stored and in backups.
+ * "Restore" asks inside the row first, like Delete in History (owner
+ * request 2026-12-08): Restore / Cancel; Escape cancels. Focus goes to
+ * Cancel when the question opens and back to Restore when it is cancelled.
+ */
+function RestoreControl({ open, onOpen, onCancel, onConfirm, label, question, disabled, busy }: RestoreControlProps) {
+  const t = messages()
+  const id = useId()
+  const restoreRef = useRef<HTMLButtonElement | null>(null)
+  const cancelRef = useRef<HTMLButtonElement | null>(null)
+  const returnFocus = useRef(false)
+
+  useEffect(() => {
+    if (open) {
+      cancelRef.current?.focus()
+    } else if (returnFocus.current) {
+      returnFocus.current = false
+      restoreRef.current?.focus()
+    }
+  }, [open])
+
+  function cancel() {
+    returnFocus.current = true
+    onCancel()
+  }
+
+  if (!open) {
+    return (
+      <button ref={restoreRef} type="button" disabled={disabled || busy} onClick={onOpen} aria-label={label} className={buttonClass}>
+        {t.deletedData.restore}
+      </button>
+    )
+  }
+
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${id}-question`}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          cancel()
+        }
+      }}
+      className="w-56 rounded-md border border-blue-200 bg-blue-50 p-2"
+    >
+      <p id={`${id}-question`} className="break-words text-xs font-medium text-blue-700">
+        {question}
+      </p>
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onConfirm}
+          className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          {t.deletedData.restore}
+        </button>
+        <button ref={cancelRef} type="button" onClick={cancel} className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100">
+          {t.common.cancel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Shows deleted habits and entries and lets the user restore them (each
+ * Restore asks first, inside the row). Deleted data is never erased: it
+ * stays stored and in backups.
  */
 export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDataPanelProps) {
   const t = messages().deletedData
   const [data, setData] = useState<DeletedData | null>(null)
   const [entryPage, setEntryPage] = useState(1)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
 
@@ -69,6 +151,33 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
   // timezone, or the device timezone when showing event timezones.
   const deletionZone = resolveDisplayZone(displayTimezone, getDeviceTimezone())
 
+  /** The Restore button of one row, with its question. */
+  function restoreControl(
+    kind: 'habit' | 'entry' | 'sleep' | 'screen_time' | 'location' | 'contact' | 'interaction',
+    id: string,
+    name: string,
+    label: string,
+    question: string,
+    disabled = false,
+  ) {
+    return (
+      <RestoreControl
+        open={confirmingId === id}
+        onOpen={() => {
+          setError('')
+          setStatus('')
+          setConfirmingId(id)
+        }}
+        onCancel={() => setConfirmingId(null)}
+        onConfirm={() => void restore(kind, id, name)}
+        label={label}
+        question={question}
+        disabled={disabled}
+        busy={busyId === id}
+      />
+    )
+  }
+
   async function restore(kind: 'habit' | 'entry' | 'sleep' | 'screen_time' | 'location' | 'contact' | 'interaction', id: string, name: string) {
     setError('')
     setStatus('')
@@ -90,6 +199,7 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
         await restoreEntry(id)
       }
 
+      setConfirmingId(null)
       await reload()
       setStatus(t.restored(name))
     } catch (caughtError) {
@@ -140,15 +250,7 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={busyId === row.id}
-                  onClick={() => void restore(kind, row.id, description)}
-                  aria-label={t.restoreNamed(description)}
-                  className={buttonClass}
-                >
-                  {t.restore}
-                </button>
+                {restoreControl(kind, row.id, description, t.restoreNamed(description), t.confirmRestore(description))}
               </li>
             )
           })}
@@ -207,15 +309,7 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={busyId === habit.id}
-                      onClick={() => void restore('habit', habit.id, habit.name)}
-                      aria-label={t.restoreHabit(habit.name)}
-                      className={buttonClass}
-                    >
-                      {t.restore}
-                    </button>
+                    {restoreControl('habit', habit.id, habit.name, t.restoreHabit(habit.name), t.confirmRestoreHabit(habit.name, entryCount))}
                   </li>
                 ))}
               </ul>
@@ -247,15 +341,7 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={habitDeleted || busyId === row.id}
-                        onClick={() => void restore('entry', row.id, description)}
-                        aria-label={t.restoreEntry(description)}
-                        className={buttonClass}
-                      >
-                        {t.restore}
-                      </button>
+                      {restoreControl('entry', row.id, description, t.restoreEntry(description), t.confirmRestore(describeRowForDelete(row)), habitDeleted)}
                     </li>
                   )
                 })}
@@ -303,15 +389,7 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
                         {t.contactDetails(formatInTimezone(contact.deletedAt, deletionZone, 'd MMM yyyy, HH:mm'), interactionCount)}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={busyId === contact.id}
-                      onClick={() => void restore('contact', contact.id, contact.name)}
-                      aria-label={t.restoreContact(contact.name)}
-                      className={buttonClass}
-                    >
-                      {t.restore}
-                    </button>
+                    {restoreControl('contact', contact.id, contact.name, t.restoreContact(contact.name), t.confirmRestoreContact(contact.name, interactionCount))}
                   </li>
                 ))}
               </ul>
@@ -339,15 +417,7 @@ export function DeletedDataPanel({ displayTimezone, onHabitRestored }: DeletedDa
                           {item.contactDeleted ? t.contactDeletedNote : ''}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={item.contactDeleted || busyId === item.id}
-                        onClick={() => void restore('interaction', item.id, description)}
-                        aria-label={t.restoreNamed(description)}
-                        className={buttonClass}
-                      >
-                        {t.restore}
-                      </button>
+                      {restoreControl('interaction', item.id, description, t.restoreNamed(description), t.confirmRestore(description), item.contactDeleted)}
                     </li>
                   )
                 })}

@@ -15,8 +15,9 @@ describe('field edges', () => {
     expect(light).toMatch(/@layer utilities \{\s*:is\(input, select, textarea\)\.border-slate-300 \{\s*border-color: var\(--color-slate-500\);/)
   })
 
-  it('dark mode: a visible edge, blue when focused', () => {
-    expect(dark).toContain(':is(input, select, textarea).border-slate-300 { border-color: var(--color-slate-500); }')
-    expect(dark).toContain(':is(input, select, textarea).focus\\:border-blue-500:focus { border-color: var(--color-blue-500); }')
+  it('dark mode: a visible edge, orange when focused (no blue in dark mode, 2026-12-08)', () => {
+    // Warm grey edge in dark mode (stone-500, 3.65:1 on the stone-900 card).
+    expect(dark).toContain(':is(input, select, textarea).border-slate-300 { border-color: var(--color-stone-500); }')
+    expect(dark).toContain(':is(input, select, textarea).focus\\:border-blue-500:focus { border-color: var(--color-orange-500); }')
   })
 })

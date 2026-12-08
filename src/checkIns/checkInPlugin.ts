@@ -6,13 +6,19 @@
 
 import { registerPlugin } from '@capacitor/core'
 
+import type { CheckInSchedule } from './checkInSettings'
+
 export type NotificationPermission = 'granted' | 'denied' | 'prompt'
 
-/** One habit's check-ins, as the phone needs them while the app is closed. */
+/** One reminder, as the phone needs it while the app is closed. */
 export interface NativeCheckInItem {
+  /** Stable reminder id (tap addresses; several reminders may share a habit). */
+  reminderId: string
   habitId: string
   /** "HH:MM", local time of the phone. */
   times: string[]
+  /** Which days (CheckInSchedule.java); missing = every day (settings written before 2026-12-07). */
+  schedule: CheckInSchedule
   buttons: { label: string; value: number | string | boolean }[]
   title: string
   text: string
@@ -28,7 +34,7 @@ interface CheckInPluginApi {
   getState(): Promise<{ notifications: NotificationPermission }>
   requestPermission(): Promise<{ notifications: NotificationPermission }>
   configure(options: { config: string }): Promise<{ nextAt?: number | null }>
-  showNow(options: { habitId: string }): Promise<{ shown: boolean }>
+  showNow(options: { reminderId: string }): Promise<{ shown: boolean }>
   readTaps(): Promise<{ lines: string[] }>
   removeTaps(options: { lines: string[] }): Promise<void>
   clearAll(): Promise<void>
@@ -51,9 +57,9 @@ export async function configureCheckIns(config: NativeCheckInConfig): Promise<nu
   return typeof result.nextAt === 'number' ? result.nextAt : null
 }
 
-/** Shows this habit's check-in now (from the saved settings), to try it. */
-export async function showCheckInNow(habitId: string): Promise<boolean> {
-  return (await CheckIns.showNow({ habitId })).shown
+/** Shows this reminder's check-in now (from the saved settings), to try it. */
+export async function showCheckInNow(reminderId: string): Promise<boolean> {
+  return (await CheckIns.showNow({ reminderId })).shown
 }
 
 export async function readTapLines(): Promise<string[]> {

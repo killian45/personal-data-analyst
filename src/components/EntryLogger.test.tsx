@@ -265,6 +265,8 @@ describe('EntryLogger', () => {
 
     setDateTime('09/11/2026', '08:00')
 
+    // The comment box starts with "Why:" only (owner decision 2026-12-07).
+    expect(screen.getByLabelText('Comment (optional)')).toHaveValue('Why: ')
     await userEvent.type(screen.getByLabelText('Comment (optional)'), 'Back-filled')
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
 
@@ -274,7 +276,7 @@ describe('EntryLogger', () => {
       // 08:00 in Tokyo (UTC+9) = 23:00 UTC the day before
       occurredStart: '2026-11-08T23:00:00.000Z',
       timezone: 'Asia/Tokyo',
-      comment: 'Next experiment: Back-filled',
+      comment: 'Why: Back-filled',
     })
   })
 

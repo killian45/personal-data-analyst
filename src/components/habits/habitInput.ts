@@ -2,6 +2,10 @@ import type { CreateHabitInput } from '../../database/habits'
 import { parseNumberInput } from '../../logging/buildEntryInput'
 import { messages } from '../../i18n'
 
+import { allowsEmptyDayRule } from '../../habits/emptyDays'
+import type { EmptyDayRule } from '../../habits/emptyDays'
+import { parseDateDMY } from '../../logging/dateTimeInput'
+
 import type { HabitFormValues } from './habitTypes'
 
 /**
@@ -27,4 +31,17 @@ export function habitInputFromForm(form: HabitFormValues): CreateHabitInput {
     dailyAggregation: form.dailyAggregation,
     target,
   }
+}
+
+/**
+ * The "A day with no entry counts as 0" rule to save from the edit form:
+ * null when it is off or the habit cannot have it. `existing` keeps the
+ * stored end date of an archived habit. Throws, with a message for the
+ * user, when the start date is not a valid dd/mm/yyyy date.
+ */
+export function emptyDayRuleFromForm(form: HabitFormValues, existing: EmptyDayRule | null): EmptyDayRule | null {
+  if (!form.emptyDayZero || !allowsEmptyDayRule({ type: form.type, dailyAggregation: form.dailyAggregation })) return null
+  const from = parseDateDMY(form.emptyDayFrom)
+  if (from === null) throw new Error(messages().habitForm.emptyDayFromInvalid)
+  return { from, until: existing?.until ?? null }
 }

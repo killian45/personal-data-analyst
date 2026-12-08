@@ -6,6 +6,7 @@ import type { DateRange } from '../stats/delta'
 import { formatDuration } from '../stopwatch/duration'
 
 import type { ComparisonFigure, MeasureLine, PeriodFigure, ReviewSheet } from './reviewSheet'
+import type { UsualRangeCheck } from './usualRange'
 
 /**
  * The review sheet as text, in the app's language (Phase 3, 2026-12-04).
@@ -31,6 +32,8 @@ export interface SheetText {
   goals: TextBlock[]
   /** Comments by habit; null when not added. */
   comments: { title: string; items: string[] }[] | null
+  /** How the usual-range check works and its limits; null when no measure has the check. */
+  usualRangeNote: string | null
 }
 
 type MeasureInfo = MeasureLine['measure']
@@ -52,7 +55,9 @@ function valueText(measure: MeasureInfo, figure: PeriodFigure): string {
 }
 
 function daysText(measure: MeasureInfo, figure: PeriodFigure): string {
-  return messages().review.daysWithData(figure.daysWithData, figure.days, measure.per === 'night')
+  const t = messages().review
+  return t.daysWithData(figure.daysWithData, figure.days, measure.per === 'night') +
+    (figure.filledDays > 0 ? t.emptyDaysIncluded(figure.filledDays) : '')
 }
 
 /** How this period differs from the compared one ("0.4 higher (+13 %)"). */
@@ -87,7 +92,24 @@ function measureBlock(line: MeasureLine): TextBlock {
   for (const [label, other] of comparisons) {
     rows.push({ label, text: `${valueText(measure, other)} · ${daysText(measure, other)} · ${changeText(measure, current, other)}` })
   }
+  if (line.usualRange) rows.push({ label: t.usualRange.label, text: usualRangeText(measure, line.usualRange) })
   return { title: measure.label, rows }
+}
+
+/** "Shift above your usual level (…) · usual range 6 h to 8 h (usual average 7 h)". */
+export function usualRangeText(measure: MeasureInfo, check: UsualRangeCheck): string {
+  const t = messages().review.usualRange
+  if (check.status === 'insufficient') return t.notEnough
+  const nights = measure.per === 'night'
+  const outside = check.daysAbove + check.daysBelow
+  const status =
+    check.shift === 'both' ? t.shiftBoth(check.longestAbove, check.longestBelow, nights)
+      : check.shift === 'above' ? t.shiftAbove(check.longestAbove, nights)
+        : check.shift === 'below' ? t.shiftBelow(check.longestBelow, nights)
+          : outside > 0 ? t.noLastingShift : t.within
+  const parts = [status, t.limits(formatMeasureValue(measure, check.lower), formatMeasureValue(measure, check.upper), formatMeasureValue(measure, check.centre))]
+  if (outside > 0) parts.push(t.outside(check.daysAbove, check.daysBelow, nights))
+  return parts.join(' · ')
 }
 
 export function reviewText(sheet: ReviewSheet, today: string): SheetText {
@@ -113,6 +135,7 @@ export function reviewText(sheet: ReviewSheet, today: string): SheetText {
       return { title: line.goal.title, rows }
     }),
     comments: sheet.comments && sheet.comments.map((habit) => ({ title: habit.habitName, items: habit.comments.map((item) => t.labelled(formatDateDMY(item.date), item.text)) })),
+    usualRangeNote: sheet.measures.some((line) => line.usualRange !== null) ? t.usualRange.footnote : null,
   }
 }
 
@@ -133,6 +156,7 @@ export function reviewMarkdown(text: SheetText): string {
   if (text.measures.length > 0) {
     lines.push(`## ${t.measuresHeading}`, '')
     text.measures.forEach(block)
+    if (text.usualRangeNote) lines.push(`*${plain(text.usualRangeNote)}*`, '')
   }
   if (text.goals.length > 0) {
     lines.push(`## ${t.goalsHeading}`, '')

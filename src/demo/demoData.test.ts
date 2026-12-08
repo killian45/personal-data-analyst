@@ -7,7 +7,7 @@ import { createManualSleepSession } from '../database/sleepSessions'
 import { startStopwatch } from '../database/stopwatches'
 import { setLanguage } from '../i18n'
 
-import { createDemoData, DemoRefusedError, hasDemoData, isDemoId, removeDemoData } from './demoData'
+import { createDemoData, DemoRefusedError, demoReviewMeasureIds, hasDemoData, isDemoId, removeDemoData } from './demoData'
 
 const TODAY = '2026-12-04'
 const PARIS = 'Europe/Paris'
@@ -102,5 +102,17 @@ describe('demo data (Phase 4)', () => {
     const water = (await db.habits.toArray()).find((habit) => habit.name === 'Eau (démo)')!
     await createEntry({ habitId: water.id, value: 250, occurredStart: '2026-12-04T10:00:00.000Z', timezone: PARIS })
     expect((await removeDemoData(db)).keptHabits).toEqual(['Eau'])
+  })
+})
+
+describe('demo review sheet (batch 2026-12-07)', () => {
+  it('ticks sleep duration and the demo habits with a measure, keeping earlier ticks', () => {
+    const habits = [
+      { id: 'demo-a', type: 'number' as const },
+      { id: 'demo-b', type: 'checkbox' as const },
+      { id: 'demo-c', type: 'label' as const },
+      { id: 'mine', type: 'number' as const },
+    ]
+    expect(demoReviewMeasureIds(habits, ['habit:mine'])).toEqual(['habit:mine', 'sleep:duration', 'habit:demo-a', 'habit:demo-b'])
   })
 })

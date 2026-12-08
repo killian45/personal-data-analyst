@@ -57,6 +57,7 @@ import {
   normalizeExternalPhoneId,
   normalizeInteractionText,
 } from '../../crm/contactFields'
+import { EMPTY_DAY_RULES_KEY, parseEmptyDayRules } from '../../habits/emptyDays'
 
 /**
  * Validates records read from a backup with the same rules the app uses
@@ -330,6 +331,10 @@ export function validateSettingRecord(raw: PlainRecord): SettingRecord {
 
     if (key === FORMULAS_KEY && parseFormulaList(raw.value) === null) {
       throw new Error('invalid formulas')
+    }
+
+    if (key === EMPTY_DAY_RULES_KEY && parseEmptyDayRules(raw.value) === null) {
+      throw new Error('invalid "a day with no entry counts as 0" rules')
     }
 
     if (!isValidSleepTargetValue(key, raw.value)) {

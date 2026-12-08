@@ -2,8 +2,13 @@ import type { FormEvent } from 'react'
 
 import type { Habit, HabitType } from '../../database/types'
 
-import { HABIT_TYPES, habitTypeLabel } from './habitTypes'
+import { allowsEmptyDayRule } from '../../habits/emptyDays'
 import { messages } from '../../i18n'
+import { DateDMYField } from '../DateDMYField'
+
+import { HabitReminders } from './HabitReminders'
+import type { HabitRemindersProps } from './HabitReminders'
+import { HABIT_TYPES, habitTypeLabel } from './habitTypes'
 import type { HabitFormValues } from './habitTypes'
 
 /** The create/edit habit form on the Data Logging page. The page keeps the values and saves them. */
@@ -20,9 +25,22 @@ export interface HabitFormProps {
   types?: readonly HabitType[]
   /** Show Cancel also when creating (default: only when editing). */
   canCancel?: boolean
+  /** "Reminders on this device" (Data Logging page only; the habit is taken from the form). */
+  reminders?: Omit<HabitRemindersProps, 'habit'>
 }
 
-export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCancel, types = HABIT_TYPES, canCancel = editingHabit !== null }: HabitFormProps) {
+/** The habit as the form describes it, for the reminders (type and labels as typed). */
+function habitFromForm(form: HabitFormValues, editingHabit: Habit | null): Habit {
+  const labelOptions = form.labelOptions.split(',').map((option) => option.trim()).filter((option) => option !== '')
+  return {
+    ...(editingHabit ?? { id: '', archived: false, deletedAt: null }),
+    name: form.name.trim(),
+    type: form.type,
+    labelOptions: form.type === 'label' ? [...new Set(labelOptions)] : null,
+  } as Habit
+}
+
+export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCancel, types = HABIT_TYPES, canCancel = editingHabit !== null, reminders }: HabitFormProps) {
   const t = messages()
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -202,6 +220,42 @@ export function HabitForm({ form, setForm, editingHabit, saving, onSubmit, onCan
             </p>
           </div>
         )}
+
+        {editingHabit && (form.type === 'number' || form.type === 'stopwatch' || form.type === 'checkbox') && (
+          allowsEmptyDayRule({ type: form.type, dailyAggregation: form.dailyAggregation }) ? (
+            <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3">
+              <legend className="sr-only">{t.habitForm.emptyDayZero}</legend>
+              <label className="flex items-start gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={form.emptyDayZero}
+                  onChange={(event) => setForm({ ...form, emptyDayZero: event.target.checked })}
+                  aria-describedby="habit-empty-day-help"
+                  className="mt-0.5 h-4 w-4"
+                />
+                <span>{t.habitForm.emptyDayZero}</span>
+              </label>
+
+              <p id="habit-empty-day-help" className="text-xs text-slate-500">
+                {t.habitForm.emptyDayHelp(form.type)}
+              </p>
+
+              {form.emptyDayZero && (
+                <DateDMYField
+                  id="habit-empty-day-from"
+                  label={t.habitForm.emptyDayFrom}
+                  showLabel
+                  value={form.emptyDayFrom}
+                  onChange={(text) => setForm({ ...form, emptyDayFrom: text })}
+                />
+              )}
+            </fieldset>
+          ) : (
+            <p className="text-xs text-slate-500">{t.habitForm.emptyDayOnlyTotal}</p>
+          )
+        )}
+
+        {reminders && <HabitReminders {...reminders} habit={habitFromForm(form, editingHabit)} />}
 
         <div>
           <label

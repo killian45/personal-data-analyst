@@ -263,6 +263,7 @@ export default function ReviewPage() {
                   </dl>
                 </section>
               ))}
+              {text.usualRangeNote && <p className="text-xs text-slate-500">{text.usualRangeNote}</p>}
             </section>
           )}
           {text.goals.length > 0 && (

@@ -14,6 +14,7 @@ import { messages } from '../i18n'
 import { resolveDisplayZone } from '../settings/displayTimezone'
 import type { DisplayTimezone } from '../settings/displayTimezone'
 import { LOCATION_VISIT, placeTypeLabel } from '../location/location'
+import { formatDateDMY } from '../logging/dateTimeInput'
 import { formatInTimezone, getUtcOffsetMinutes, offsetToZoneName } from '../time/time'
 
 /**
@@ -327,6 +328,24 @@ export interface LogPage {
   /** The page actually shown (clamped to the available pages). */
   page: number
   pageCount: number
+}
+
+/** Longest value shown in a delete confirmation before it is shortened. */
+const DELETE_VALUE_MAX = 40
+
+/**
+ * Names a row exactly in the delete confirmation:
+ * "Mood · 4 · 07/12/2026 08:12" (habit · value · dd/mm/yyyy time, in the
+ * display timezone, as shown in the row). A long value (text entries) is
+ * shortened with "…" so the question stays readable on a phone.
+ */
+export function describeRowForDelete(row: LogRow): string {
+  const value = row.valueLabel.length > DELETE_VALUE_MAX
+    ? `${row.valueLabel.slice(0, DELETE_VALUE_MAX - 1).trimEnd()}…`
+    : row.valueLabel
+  const parts = [row.habitName, value, `${formatDateDMY(row.localDate)} ${row.timeLabel}`]
+
+  return parts.filter((part) => part.trim() !== '').join(' · ')
 }
 
 function compareSortValues(a: number | string, b: number | string): number {

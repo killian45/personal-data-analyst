@@ -21,6 +21,7 @@ import { localDateTimeToUtc } from '../../time/time'
 
 import { DASHBOARD_VIEW_STORAGE_KEY, DEFAULT_DASHBOARD_VIEW, saveDashboardView } from '../../settings/dashboardView'
 import Dashboard from './Dashboard'
+import { saveEmptyDayRule } from '../../database/emptyDayRules'
 
 // "Today" is 10 November 2026 (tests run in America/New_York).
 const NOW = Date.parse('2026-11-10T17:00:00.000Z')
@@ -464,6 +465,29 @@ describe('Dashboard', () => {
     render(<Dashboard />)
     await screen.findByRole('region', { name: 'Water' })
     expect(headings()).toEqual(['Bedtime', 'Sleep duration', 'Water', 'Wake time'])
+  })
+
+  it('a habit with "a day with no entry counts as 0" averages over its empty days too, and says so', async () => {
+    const study = await createHabit({ name: 'Study', type: 'stopwatch' })
+    // 2 h on 1, 3, 5, 7 and 8 Nov (Paris). Today is 10 Nov; the rule starts 29 Oct: 29 Oct–9 Nov = 12 days.
+    for (const day of ['01', '03', '05', '07', '08']) {
+      await createEntry({ habitId: study.id, value: null, occurredStart: `2026-11-${day}T08:00:00.000Z`, occurredEnd: `2026-11-${day}T10:00:00.000Z`, timezone: 'Europe/Paris' })
+    }
+    await saveSectionMetrics(`habit:${study.id}`, ['stat:mean'])
+
+    const { unmount } = render(<Dashboard />)
+    let section = await screen.findByRole('region', { name: 'Study' })
+    expect(within(section).getByText('Mean', { selector: 'dt' }).nextSibling).toHaveTextContent('2 h 00 min')
+    expect(within(section).queryByText(/Empty days count as 0/)).not.toBeInTheDocument()
+    unmount()
+
+    await saveEmptyDayRule(study.id, { from: '2026-10-29', until: null })
+    render(<Dashboard />)
+    section = await screen.findByRole('region', { name: 'Study' })
+    // 10 h ÷ 12 days = 50 min; today (10 Nov) is not counted, days before 29 Oct stay missing.
+    expect(within(section).getByText('Mean', { selector: 'dt' }).nextSibling).toHaveTextContent('50 min')
+    expect(within(section).getByText(/Based on 5 days with entries \(5 entries\)\. Empty days count as 0 for this habit \(7 in this period\)\./)).toBeInTheDocument()
+    expect(await db.entries.count()).toBe(5)
   })
 
   it('summarises number, checkbox and label habits', async () => {

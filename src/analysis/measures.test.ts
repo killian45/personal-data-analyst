@@ -28,6 +28,7 @@ function data(changes: Record<string, unknown> = {}) {
     location: locationSamples(),
     placeNames: {},
     displayTimezone: 'event' as const,
+    emptyDayRules: {},
     ...changes,
   }
 }

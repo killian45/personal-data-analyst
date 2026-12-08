@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+
+import { messages, setLanguage } from '../i18n'
 
 import type { Entry, Habit, SleepSession } from '../database/types'
 
@@ -6,7 +8,7 @@ import { screenTimeSample } from '../screenTime/testScreenTime'
 
 import { locationSamples } from '../location/testLocation'
 
-import { DEFAULT_LOG_CRITERIA, filterSortPage, toLocationLogRow, toLogRow, toScreenTimeLogRow, toSleepLogRow } from './logRows'
+import { DEFAULT_LOG_CRITERIA, describeRowForDelete, filterSortPage, toLocationLogRow, toLogRow, toScreenTimeLogRow, toSleepLogRow } from './logRows'
 import type { LogCriteria, LogRow } from './logRows'
 
 const RECORD = {
@@ -433,5 +435,46 @@ describe('toLocationLogRow', () => {
   it('can be filtered by the Location type', () => {
     const rows = [toLocationLogRow(visit, 'Europe/Paris'), toScreenTimeLogRow(locationSamples()[0], 'Europe/Paris')]
     expect(filterSortPage(rows, { ...DEFAULT_LOG_CRITERIA, habitType: 'location' }).rows.map((row) => row.id)).toEqual(['visit-1'])
+  })
+})
+
+describe('describeRowForDelete', () => {
+  afterEach(() => setLanguage('en'))
+
+  const base: Entry = { ...ENTRY, id: 'd1', habitId: 'water', habitType: 'number', value: 2.5, occurredStart: '2026-12-07T07:12:00.000Z', occurredEnd: null }
+
+  it('names habit · value · dd/mm/yyyy time, as shown in the row', () => {
+    expect(describeRowForDelete(toLogRow(base, water, 'Europe/Paris'))).toBe('Water · 2.5 · 07/12/2026 08:12')
+  })
+
+  it('uses the display timezone, like the row', () => {
+    // 07:12 UTC = 02:12 in New York (UTC−5 in December)
+    const row = toLogRow(base, water, 'Europe/Paris', 'America/New_York')
+    expect(describeRowForDelete(row)).toBe('Water · 2.5 · 07/12/2026 02:12')
+  })
+
+  it('shows a stopwatch entry with its start–end times', () => {
+    const entry: Entry = {
+      ...ENTRY, id: 'd2', habitId: 'reading', habitType: 'stopwatch',
+      occurredStart: '2026-12-07T07:00:00.000Z', occurredEnd: '2026-12-07T08:05:00.000Z',
+      value: { segments: [{ start: '2026-12-07T07:00:00.000Z', end: '2026-12-07T08:05:00.000Z' }] },
+    }
+    expect(describeRowForDelete(toLogRow(entry, reading, 'Europe/Paris'))).toBe('Reading · 1 h 05 min · 07/12/2026 08:00–09:05')
+  })
+
+  it('shortens a long text value with "…" (40 characters at most)', () => {
+    const notes: Habit = { ...HABIT, id: 'notes', name: 'Notes', type: 'text', unit: null, labelOptions: null }
+    const entry: Entry = { ...ENTRY, id: 'd3', habitId: 'notes', habitType: 'text', value: 'a'.repeat(30) + ' ' + 'b'.repeat(30), occurredStart: '2026-12-07T07:12:00.000Z', occurredEnd: null }
+    const text = describeRowForDelete(toLogRow(entry, notes, 'Europe/Paris'))
+    const value = text.split(' · ')[1]
+
+    expect(value.endsWith('…')).toBe(true)
+    expect(value.length).toBeLessThanOrEqual(40)
+    expect(text.endsWith(' · 07/12/2026 08:12')).toBe(true)
+  })
+
+  it('asks the question in French', () => {
+    setLanguage('fr')
+    expect(messages().dataLog.confirmDelete('Humeur · 4 · 07/12/2026 08:12')).toBe('Supprimer Humeur · 4 · 07/12/2026 08:12 ?')
   })
 })

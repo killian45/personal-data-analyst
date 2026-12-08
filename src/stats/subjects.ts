@@ -60,6 +60,11 @@ export interface Observation {
   date: string
   /** null = missing (never treated as zero). */
   value: number | null
+  /**
+   * True for a day without an entry counted as 0 because the habit's
+   * "A day with no entry counts as 0" rule is on (src/habits/emptyDays.ts).
+   */
+  filled?: true
 }
 
 /** Whole days from date a to date b ("YYYY-MM-DD"). */

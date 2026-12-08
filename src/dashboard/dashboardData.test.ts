@@ -21,6 +21,9 @@ import { habitDailyObservations, habitTextValues, sleepObservations } from './ob
 import { aggregate, enumerateDates, periodStart, presetRange, aggregateMany, shiftRange, smallStep, swipeMove } from './periods'
 import { buildSectionStats } from './sectionStats'
 
+/** No "empty day counts as 0" rules: days without entries stay missing. */
+const NO_RULES = { rules: {}, today: '2099-01-01' }
+
 const RECORD = {
   syncStatus: 'pending' as const,
   revision: 1,
@@ -86,17 +89,17 @@ describe('observations', () => {
       entry('c', water, '2026-11-09T23:30:00.000Z', 250),
     ]
 
-    expect(habitDailyObservations(water, entries, 'event')).toEqual([
+    expect(habitDailyObservations(water, entries, 'event', NO_RULES)).toEqual([
       { date: '2026-11-09', value: 1250 },
       { date: '2026-11-10', value: 250 },
     ])
-    expect(habitDailyObservations(water, entries, 'UTC')).toEqual([{ date: '2026-11-09', value: 1500 }])
+    expect(habitDailyObservations(water, entries, 'UTC', NO_RULES)).toEqual([{ date: '2026-11-09', value: 1500 }])
 
     const weights = [
       entry('d', weight, '2026-11-09T07:00:00.000Z', 72),
       entry('e', weight, '2026-11-09T19:00:00.000Z', 73),
     ]
-    expect(habitDailyObservations(weight, weights, 'event')).toEqual([{ date: '2026-11-09', value: 72.5 }])
+    expect(habitDailyObservations(weight, weights, 'event', NO_RULES)).toEqual([{ date: '2026-11-09', value: 72.5 }])
   })
 
   it('checkbox: 1 if any Done that day; stopwatch: total hours; deleted entries ignored', () => {
@@ -106,7 +109,7 @@ describe('observations', () => {
         entry('b', gym, '2026-11-09T19:00:00.000Z', true),
         entry('c', gym, '2026-11-10T19:00:00.000Z', false),
         entry('d', gym, '2026-11-11T19:00:00.000Z', true, { deletedAt: '2026-11-12T00:00:00.000Z' }),
-      ], 'event'),
+      ], 'event', NO_RULES),
     ).toEqual([
       { date: '2026-11-09', value: 1 },
       { date: '2026-11-10', value: 0 },
@@ -119,7 +122,7 @@ describe('observations', () => {
       habitDailyObservations(reading, [
         session('a', '2026-11-09T07:00:00.000Z', '2026-11-09T08:30:00.000Z'),
         session('b', '2026-11-09T18:00:00.000Z', '2026-11-09T18:30:00.000Z'),
-      ], 'event'),
+      ], 'event', NO_RULES),
     ).toEqual([{ date: '2026-11-09', value: 2 }])
   })
 
@@ -127,7 +130,7 @@ describe('observations', () => {
     const mood: Habit = { ...HABIT, id: 'mood', name: 'Mood', type: 'label', unit: null, labelOptions: ['Good', 'Bad'] }
     const entries = [entry('a', mood, '2026-11-09T07:00:00.000Z', 'Good')]
 
-    expect(habitDailyObservations(mood, entries, 'event')).toEqual([])
+    expect(habitDailyObservations(mood, entries, 'event', NO_RULES)).toEqual([])
     expect(habitTextValues(mood, entries, 'event')).toEqual([{ date: '2026-11-09', value: 'Good' }])
   })
 

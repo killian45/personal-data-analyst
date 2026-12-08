@@ -87,6 +87,12 @@ describe('accessibility (axe-core)', () => {
     await open('Dashboard pages', 'Goals')
     await userEvent.click(await screen.findByRole('button', { name: 'Add a goal' }))
     for (const problem of await violations()) found.push(`Add a goal → ${problem}`)
+    // History with a delete question open in a row.
+    await open('Main navigation', 'Log')
+    await open('Log pages', 'History')
+    await userEvent.click(await screen.findByRole('button', { name: /^Delete Water/ }))
+    await screen.findByRole('group', { name: /^Delete Water · / })
+    for (const problem of await violations()) found.push(`Delete question → ${problem}`)
 
     expect(found).toEqual([])
   }, 30_000)

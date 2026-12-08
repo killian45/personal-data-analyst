@@ -21,6 +21,9 @@ import { loadDisplayTimezone } from '../settings/displayTimezone'
 import type { DisplayTimezone } from '../settings/displayTimezone'
 import { processSleep } from '../sleep/engine/processSleep'
 import type { SleepAnalysis } from '../sleep/engine/processSleep'
+import { loadEmptyDayRules } from '../database/emptyDayRules'
+import { NO_EMPTY_DAY_RULES } from '../habits/emptyDays'
+import type { EmptyDayRules } from '../habits/emptyDays'
 
 /**
  * Everything the dashboard needs, read in one go. Deleted records are
@@ -58,6 +61,8 @@ export interface DashboardData {
   ynab: ExternalSample[]
   /** Spending categories chosen for the YNAB panel, by colour slot (empty: all). */
   ynabCategories: ChosenAppSlots
+  /** "A day with no entry counts as 0" rules, by habit id (src/habits/emptyDays.ts). */
+  emptyDayRules: EmptyDayRules
 }
 
 /** Non-deleted external samples of the given measurement types. */
@@ -112,6 +117,11 @@ function loadSettings() {
     hiddenSections: loadHiddenSections(),
     screenTimeApps: loadChosenApps(),
     ynabCategories: loadChosenCategories(),
+    // Cannot be unreadable in practice (sync and restore check it); never block the Dashboard.
+    emptyDayRules: loadEmptyDayRules().catch((error: unknown) => {
+      console.error('Could not read the empty-day rules:', error)
+      return NO_EMPTY_DAY_RULES
+    }),
   })
 }
 

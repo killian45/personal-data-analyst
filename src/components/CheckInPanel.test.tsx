@@ -1,8 +1,8 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { CHECK_INS_STORAGE_KEY, loadCheckInSettings } from '../checkIns/checkInSettings'
+import { CHECK_INS_STORAGE_KEY, loadCheckInSettings, newReminder, saveCheckInSettings } from '../checkIns/checkInSettings'
 import { db } from '../database/db'
 import { createHabit } from '../database/habits'
 
@@ -39,137 +39,106 @@ afterEach(async () => {
   await db.delete()
 })
 
-const row = (index: number) => screen.getByRole('group', { name: new RegExp(`^Check-in ${index}`) })
-
-async function addHabit(user: ReturnType<typeof userEvent.setup>, index: number, habit: string, times: string[]) {
-  await user.click(screen.getByRole('button', { name: 'Add a habit' }))
-  const group = row(index)
-  await user.selectOptions(within(group).getByLabelText('Habit to log'), habit)
-  for (const [timeIndex, time] of times.entries()) {
-    if (timeIndex > 0) await user.click(within(group).getByRole('button', { name: 'Add a time' }))
-    const input = within(group).getByLabelText(`Check-in time ${timeIndex + 1}`)
-    await user.clear(input)
-    await user.type(input, time.replace(':', ''))
-  }
-  return group
-}
+const v1 = (fields: object) => localStorage.setItem(CHECK_INS_STORAGE_KEY, JSON.stringify(fields))
 
 describe('CheckInPanel (Settings & Data, Android)', () => {
-  it('off by default; several habits with their own times; turning on asks for notifications', async () => {
+  it('off by default; lists the reminders set in the habits; turning on asks for notifications and sends them to the phone', async () => {
     const user = userEvent.setup()
     const mood = await createHabit({ name: 'Mood', type: 'number', unit: null })
     const pill = await createHabit({ name: 'Medication', type: 'checkbox' })
-    render(<CheckInPanel onDataChanged={vi.fn()} />)
-
-    const enabled = await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' })
-    expect(enabled).not.toBeChecked()
-    expect(screen.getByText(/No habit yet/)).toBeInTheDocument()
-    await user.click(enabled)
-    await addHabit(user, 1, 'Mood', ['08:30', '20:15'])
-    const second = await addHabit(user, 2, 'Medication', ['12:00'])
-    expect(within(second).getByText(/one button, "Done"/)).toBeInTheDocument()
-    expect(within(second).getByRole('option', { name: 'Mood' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-
-    expect(plugin.requestNotificationPermission).toHaveBeenCalledTimes(1)
-    expect(plugin.configureCheckIns).toHaveBeenCalledWith({
-      enabled: true,
-      channelName: 'Check-ins',
-      items: [
-        {
-          habitId: mood.id,
-          times: ['08:30', '20:15'],
-          buttons: [1, 2, 3, 4, 5].map((value) => ({ label: String(value), value })),
-          title: 'Check-in: Mood',
-          text: 'Tap a value to log it now.',
-        },
-        { habitId: pill.id, times: ['12:00'], buttons: [{ label: 'Done', value: true }], title: 'Check-in: Medication', text: 'Tap Done to log it now.' },
+    saveCheckInSettings({
+      enabled: false,
+      reminders: [
+        { ...newReminder(mood.id, 'm1'), times: ['20:15', '08:30'] },
+        { ...newReminder(mood.id, 'm2'), schedule: { kind: 'weekdays', days: [1, 4] }, numberValues: [1, 5] },
+        { ...newReminder(pill.id, 'p1'), times: ['12:00'], schedule: { kind: 'monthDays', days: [1, 15] } },
       ],
     })
-    expect(await screen.findByRole('status')).toHaveTextContent(/^Saved\. Next check-in: \d{2}\/\d{2}\/2026 \d{2}:\d{2}\.$/)
-    expect(loadCheckInSettings()).toMatchObject({ enabled: true, items: [{ habitId: mood.id, times: ['08:30', '20:15'] }, { habitId: pill.id, times: ['12:00'] }] })
+    render(<CheckInPanel onDataChanged={() => {}} />)
 
-    await user.click(screen.getByRole('button', { name: 'Show the Medication check-in now' }))
-    expect(plugin.showCheckInNow).toHaveBeenCalledWith(pill.id)
+    const toggle = await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' })
+    expect(toggle).not.toBeChecked()
+    expect(screen.getByText('Mood: 2 reminders')).toBeInTheDocument()
+    expect(screen.getByText(/08:30, 20:15, every day · buttons: 1 2 3 4 5/)).toBeInTheDocument()
+    expect(screen.getByText(/20:00, on Mon, Thu · buttons: 1 5/)).toBeInTheDocument()
+    expect(screen.getByText('Medication: 1 reminder')).toBeInTheDocument()
+    expect(screen.getByText(/12:00, on day 1, 15 of the month · buttons: Done/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show reminder/ })).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(plugin.requestNotificationPermission).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/Check-ins are on\. Next check-in: 03\/12\/2026/)).toBeInTheDocument()
+    expect(toggle).toBeChecked()
+    const config = plugin.configureCheckIns.mock.calls[0][0]
+    expect(config.enabled).toBe(true)
+    expect(config.items.map((item: { reminderId: string; buttons: unknown[] }) => [item.reminderId, item.buttons.length])).toEqual([['m1', 5], ['m2', 2], ['p1', 1]])
+    expect(loadCheckInSettings().enabled).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Show reminder 2 now (Mood)' }))
+    expect(plugin.showCheckInNow).toHaveBeenCalledWith('m2')
+  })
+
+  it('turning off cancels every check-in but keeps the reminders; turning on again restores them', async () => {
+    const user = userEvent.setup()
+    const mood = await createHabit({ name: 'Mood', type: 'number', unit: null })
+    saveCheckInSettings({ enabled: true, reminders: [newReminder(mood.id, 'm1')] })
+    render(<CheckInPanel onDataChanged={() => {}} />)
+
+    const toggle = await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' })
+    await user.click(toggle)
+    expect(await screen.findByText('Saved. Check-ins are off on this device; no more notifications.')).toBeInTheDocument()
+    expect(plugin.configureCheckIns.mock.calls[0][0].enabled).toBe(false)
+    expect(loadCheckInSettings()).toEqual({ enabled: false, reminders: [newReminder(mood.id, 'm1')] })
+
+    await user.click(toggle)
+    expect(await screen.findByText(/Check-ins are on/)).toBeInTheDocument()
+    expect(plugin.configureCheckIns.mock.calls[1][0]).toMatchObject({ enabled: true, items: [{ reminderId: 'm1' }] })
   })
 
   it('notifications refused: check-ins stay off and the panel explains', async () => {
+    const user = userEvent.setup()
     plugin.requestNotificationPermission.mockResolvedValue('denied')
-    const user = userEvent.setup()
-    await createHabit({ name: 'Mood', type: 'number', unit: null })
-    render(<CheckInPanel onDataChanged={vi.fn()} />)
-    await user.click(await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' }))
-    await addHabit(user, 1, 'Mood', ['20:00'])
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Notifications are not allowed')
-    expect(plugin.configureCheckIns).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }))
-    expect(loadCheckInSettings().enabled).toBe(false)
-    expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeInTheDocument()
-  })
-
-  it('turning on with no habit is refused; an error names the habit it is about', async () => {
-    const user = userEvent.setup()
-    await createHabit({ name: 'Mood', type: 'number', unit: null })
-    await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
-    render(<CheckInPanel onDataChanged={vi.fn()} />)
-    await user.click(await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' }))
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Add at least one habit, or untick the switch.')
-
-    await addHabit(user, 1, 'Mood', ['08:00'])
-    const water = await addHabit(user, 2, 'Water', ['10:00', '10:00'])
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check-in 2: Water: Each time can be used only once.')
-    expect(plugin.configureCheckIns).not.toHaveBeenCalled()
-
-    await user.click(within(water).getByRole('button', { name: 'Remove Water from the check-ins' }))
-    expect(screen.queryByRole('group', { name: /^Check-in 2/ })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-    expect(plugin.configureCheckIns).toHaveBeenCalledWith(expect.objectContaining({ items: [expect.objectContaining({ times: ['08:00'] })] }))
-  })
-
-  it('custom button values for a number habit; an empty value is refused', async () => {
-    const user = userEvent.setup()
-    await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
-    render(<CheckInPanel onDataChanged={vi.fn()} />)
-    await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' })
-    const group = await addHabit(user, 1, 'Water', ['10:00'])
-    await user.clear(within(group).getByLabelText('Value of button 1'))
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Check-in 1: Water: Each button needs a number')
-    expect(plugin.configureCheckIns).not.toHaveBeenCalled()
-
-    await user.type(within(group).getByLabelText('Value of button 1'), '0,5')
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-    expect(plugin.configureCheckIns).toHaveBeenCalledWith(
-      expect.objectContaining({ enabled: false, items: [expect.objectContaining({ buttons: expect.arrayContaining([{ label: '0.5', value: 0.5 }]) })] }),
-    )
-    expect(plugin.requestNotificationPermission).not.toHaveBeenCalled()
-  })
-
-  it('a label habit: its labels become the buttons (five at most)', async () => {
-    const user = userEvent.setup()
-    await createHabit({ name: 'Feeling', type: 'label', labelOptions: ['Great', 'Good', 'OK', 'Low', 'Bad', 'Awful'] })
-    render(<CheckInPanel onDataChanged={vi.fn()} />)
-    await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' })
-    const group = await addHabit(user, 1, 'Feeling', ['19:00'])
-    expect(within(group).queryByLabelText('Value of button 1')).not.toBeInTheDocument()
-    await user.click(within(group).getByRole('checkbox', { name: 'Good' }))
-    await user.click(within(group).getByRole('checkbox', { name: 'Low' }))
-    await user.click(screen.getByRole('button', { name: 'Save check-in settings' }))
-    expect(plugin.configureCheckIns).toHaveBeenCalledWith(
-      expect.objectContaining({ items: [expect.objectContaining({ buttons: [{ label: 'Good', value: 'Good' }, { label: 'Low', value: 'Low' }] })] }),
-    )
-  })
-
-  it('settings from the first version (one habit) are shown as the first habit of the list', async () => {
     const mood = await createHabit({ name: 'Mood', type: 'number', unit: null })
-    localStorage.setItem(CHECK_INS_STORAGE_KEY, JSON.stringify({ enabled: true, habitId: mood.id, times: ['20:00'], numberValues: [1, 2, 3, 4, 5], labelChoices: [] }))
-    render(<CheckInPanel onDataChanged={vi.fn()} />)
-    const group = await screen.findByRole('group', { name: 'Check-in 1: Mood' })
-    expect(within(group).getByLabelText('Check-in time 1')).toHaveValue('20:00')
-    expect(within(group).getByRole('button', { name: 'Show the Mood check-in now' })).toBeInTheDocument()
+    saveCheckInSettings({ enabled: false, reminders: [newReminder(mood.id, 'm1')] })
+    render(<CheckInPanel onDataChanged={() => {}} />)
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' }))
+    expect(await screen.findByText(/Notifications are not allowed for this app/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open notification settings' })).toBeInTheDocument()
+    expect(plugin.configureCheckIns).not.toHaveBeenCalled()
+    expect(loadCheckInSettings().enabled).toBe(false)
+  })
+
+  it('no reminder yet: says where to add one; turning on still works', async () => {
+    const user = userEvent.setup()
+    plugin.configureCheckIns.mockResolvedValue(null)
+    await createHabit({ name: 'Mood', type: 'number', unit: null })
+    render(<CheckInPanel onDataChanged={() => {}} />)
+
+    expect(await screen.findByText(/No reminder yet: open a habit's edit form/)).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: 'Send check-in notifications on this device' }))
+    expect(await screen.findByText('Check-ins are on. No reminder is set yet.')).toBeInTheDocument()
+  })
+
+  it('settings saved before the update (one item per habit) still show, each as an "every day" reminder', async () => {
+    const mood = await createHabit({ name: 'Mood', type: 'number', unit: null })
+    const water = await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
+    v1({
+      enabled: true,
+      items: [
+        { habitId: mood.id, times: ['08:00', '20:00'], numberValues: [1, 2, 3, 4, 5], labelChoices: [] },
+        { habitId: water.id, times: ['10:00'], numberValues: [250, 500, 750, 1000, 1500], labelChoices: [] },
+      ],
+    })
+    render(<CheckInPanel onDataChanged={() => {}} />)
+
+    expect(await screen.findByRole('checkbox', { name: 'Send check-in notifications on this device' })).toBeChecked()
+    expect(screen.getByText('Mood: 1 reminder')).toBeInTheDocument()
+    expect(screen.getByText(/08:00, 20:00, every day · buttons: 1 2 3 4 5/)).toBeInTheDocument()
+    expect(screen.getByText(/10:00, every day · buttons: 250 500 750 1,000 1,500/)).toBeInTheDocument()
+    // Only shown, not rewritten: nothing sent to the phone, the stored text unchanged.
+    expect(plugin.configureCheckIns).not.toHaveBeenCalled()
+    expect(JSON.parse(localStorage.getItem(CHECK_INS_STORAGE_KEY) ?? '')).not.toHaveProperty('version')
   })
 
   it('taps that cannot be saved are listed and can be saved into a chosen habit', async () => {

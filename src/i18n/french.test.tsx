@@ -66,7 +66,7 @@ describe('French catalogue (sharing plan S3)', () => {
 
   it('opens comment boxes with French prompts and removes empty prompts of both languages', () => {
     setLanguage('fr')
-    expect(commentTemplate()).toBe('Pourquoi : \nEn hausse : \nEn baisse : \nProchaine expérience : ')
+    expect(commentTemplate()).toBe('Pourquoi : ')
     expect(cleanComment('Pourquoi : fatigue\nEn hausse : \nWhy:\nNext experiment: marcher')).toBe('Pourquoi : fatigue\nNext experiment: marcher')
   })
 

@@ -3,6 +3,8 @@ import { formulaDaily } from '../formulas/display'
 import { measuresUsed, parseFormula } from '../formulas/parser'
 import { messages } from '../i18n'
 import { isFeatureOn } from '../settings/features'
+import { displayToday } from '../settings/displayTimezone'
+import { allowsEmptyDayRule } from '../habits/emptyDays'
 import { habitDailyObservations, labelDailyCounts, sleepObservations } from '../dashboard/observations'
 import { awayFromSeries, HOME_PLACE_KEY, listPlaces, locationSeries, timeInSeries } from '../location/dailyLocation'
 import { placeLabel } from '../location/places'
@@ -67,10 +69,16 @@ export function labelMeasureId(habitId: string, label: string): string {
  * (group "My formulas") when every measure they use exists.
  */
 export function buildMeasures(
-  data: Pick<DashboardData, 'habits' | 'entries' | 'sleep' | 'screenTime' | 'location' | 'placeNames' | 'displayTimezone'> &
+  data: Pick<DashboardData, 'habits' | 'entries' | 'sleep' | 'screenTime' | 'location' | 'placeNames' | 'displayTimezone' | 'emptyDayRules'> &
     Partial<Pick<DashboardData, 'formulas' | 'health' | 'ynab'>>,
   /** Last day for spending (a day without spending counts as 0 up to it); default: the last transaction day. */
   today?: string,
+  /**
+   * Today for the "A day with no entry counts as 0" rules (never filled).
+   * Default: today in the display timezone, the same day the Dashboard uses,
+   * so every screen fills the same days.
+   */
+  emptyDayToday: string = displayToday(data.displayTimezone),
 ): Measure[] {
   const measures: Measure[] = []
   const sleep = sleepObservations(data.sleep.nights)
@@ -100,12 +108,18 @@ export function buildMeasures(
     }
     measures.push({
       id: `habit:${habit.id}`,
-      label: habit.name,
+      // Every figure using filled days says so (spec "Empty days counted as zero").
+      label: data.emptyDayRules[habit.id] && allowsEmptyDayRule(habit) ? messages().measures.emptyDaysZero(habit.name) : habit.name,
       group: messages().measures.groups.habits,
       kind: habit.type === 'stopwatch' ? 'duration' : habit.type === 'checkbox' ? 'binary' : 'number',
       unit: habit.type === 'number' ? habit.unit : null,
       per: 'day',
-      daily: habitDailyObservations(habit, data.entries.filter((entry) => entry.habitId === habit.id), data.displayTimezone),
+      daily: habitDailyObservations(
+        habit,
+        data.entries.filter((entry) => entry.habitId === habit.id),
+        data.displayTimezone,
+        { rules: data.emptyDayRules, today: emptyDayToday },
+      ),
     })
   }
 

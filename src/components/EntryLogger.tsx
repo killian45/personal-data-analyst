@@ -531,7 +531,7 @@ export function EntryLogger({
 
             <textarea
               id={`${id}-comment`}
-              rows={4}
+              rows={2}
               maxLength={2000}
               value={comment}
               onChange={(event) => setComment(event.target.value)}

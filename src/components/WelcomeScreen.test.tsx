@@ -151,18 +151,21 @@ describe('demo data from the welcome screen (Phase 4)', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Try with demo data' }, { timeout: 15_000 }))
 
-    // The Dashboard opens with the banner.
+    // Dashboard › Review opens with the banner (batch 2026-12-07), on the last full quarter (Jul–Sep 2026).
     expect(await screen.findByText(/Demo data: these habits, entries and nights are made up/, undefined, { timeout: 15_000 })).toBeInTheDocument()
     expect(isWelcomeDone()).toBe(true)
     expect(getFeatures()).toEqual(NEW_PERSON_FEATURES)
     expect(await countDemo()).toEqual({ habits: 4, entries: expect.any(Number), nights: expect.any(Number) })
+    expect(within(screen.getByRole('navigation', { name: 'Dashboard pages' })).getByRole('button', { name: 'Review' })).toHaveAttribute('aria-current', 'page')
 
-    // Review sheet: the last full quarter has data, and so does its comparison.
-    await user.click(screen.getByRole('button', { name: 'Review' }))
-    await user.click(await screen.findByRole('checkbox', { name: 'Mood (demo)' }, { timeout: 15_000 }))
-    const line = screen.getByRole('region', { name: 'Mood (demo)' })
+    // The demo measures are already ticked; the quarter and its comparison have data.
+    expect(await screen.findByRole('checkbox', { name: 'Mood (demo)' }, { timeout: 15_000 })).toBeChecked()
+    const line = await screen.findByRole('region', { name: 'Mood (demo)' }, { timeout: 15_000 })
     expect(line).toHaveTextContent(/per day on average · \d+ of 92 days with data/)
     expect(line).toHaveTextContent(/of 91 days with data · this period:/)
+    // At least one demo measure shows a shift: water rises from the last full quarter on.
+    expect(screen.getByRole('region', { name: 'Water (demo)' })).toHaveTextContent(/Usual range.*Shift above your usual level/)
+    expect(screen.getByText(/^Usual range: compares this period/)).toBeInTheDocument()
 
     // Analysis lists the demo habits and sleep.
     await user.click(screen.getByRole('button', { name: 'Analysis' }))

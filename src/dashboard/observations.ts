@@ -1,4 +1,6 @@
 import type { Entry, Habit } from '../database/types'
+import { allowsEmptyDayRule, emptyDayWindow, fillEmptyDays } from '../habits/emptyDays'
+import type { EmptyDayOptions } from '../habits/emptyDays'
 import { resolveDisplayZone } from '../settings/displayTimezone'
 import type { DisplayTimezone } from '../settings/displayTimezone'
 import type { Night } from '../sleep/engine/processSleep'
@@ -11,7 +13,8 @@ import { formatInTimezone } from '../time/time'
  *
  * Days are local dates in the display timezone setting (the same dates as
  * in the Personal Data Log). Days without records are simply absent: they
- * are missing, never zero.
+ * are missing, never zero — except a habit whose "A day with no entry
+ * counts as 0" rule is on (see habitDailyObservations).
  */
 
 const HOUR_MS = 3_600_000
@@ -53,9 +56,30 @@ export function entryDate(entry: Entry, displayTimezone: DisplayTimezone, device
  * - checkbox: 1 if at least one Done entry, else 0.
  * Label and text habits have no numeric daily value (counts only).
  *
- * Deleted entries and entries of other habits are ignored.
+ * Deleted entries and entries of other habits are ignored. Days without
+ * an entry are absent, except where the habit's "A day with no entry
+ * counts as 0" rule is on: then they are 0 with `filled: true`
+ * (src/habits/emptyDays.ts). This is the ONLY place the rule is applied,
+ * so every screen shows the same figures; `emptyDays` is required so no
+ * caller can forget it.
  */
 export function habitDailyObservations(
+  habit: Habit,
+  entries: readonly Entry[],
+  displayTimezone: DisplayTimezone,
+  emptyDays: EmptyDayOptions,
+  deviceTimezone?: string,
+): Observation[] {
+  const daily = habitDailyValues(habit, entries, displayTimezone, deviceTimezone)
+  if (habit.type === 'label' || habit.type === 'text' || !allowsEmptyDayRule(habit)) return daily
+
+  const lastEntryDate = daily.length > 0 ? daily[daily.length - 1].date : null
+  const window = emptyDayWindow(emptyDays.rules[habit.id], habit, emptyDays.today, lastEntryDate)
+  return fillEmptyDays(daily, window)
+}
+
+/** The daily values from the entries alone (days without an entry absent). */
+function habitDailyValues(
   habit: Habit,
   entries: readonly Entry[],
   displayTimezone: DisplayTimezone,

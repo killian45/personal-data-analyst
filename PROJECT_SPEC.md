@@ -512,7 +512,7 @@ Always display n.
 
 If n < 5, display "Insufficient data" instead of presenting descriptive statistics in a way that could suggest meaningful inferential conclusions.
 
-Never treat missing observations as zero.
+Never treat missing observations as zero, except where the user turned on a habit's "A day with no entry counts as 0" rule (see Empty days counted as zero).
 
 Do not interpolate missing observations.
 
@@ -549,7 +549,7 @@ Checkbox
 
 Define the observation denominator and streak behaviour explicitly.
 
-Missing days must not automatically count as failures or successes.
+Missing days must not automatically count as failures or successes; they count as not done only where the user turned on that habit's "A day with no entry counts as 0" rule.
 
 Stopwatch
 
@@ -963,6 +963,11 @@ History) · Dashboard (Overview, Analysis, Goals) · CRM · Settings & Data
 last sub-tab of Log and of Dashboard is remembered per device. The app
 opens on Log.
 
+Dark mode (user decision 2026-12-08): dark mode follows the device
+setting and uses no blue (orange accents, warm chart colours) to limit
+blue light in the evening; light mode keeps its blue accents. Colours the
+user chose for habits are not changed.
+
 Voice logging on Android (user decision 2026-11-29; steps and
 conventions in docs/VOICE_LOGGING_PLAN.md, each step approved separately)
 
@@ -1002,12 +1007,20 @@ conventions in docs/VOICE_LOGGING_PLAN.md, each step approved separately)
   voice" shortcut still works. On phones the panel is a compact row whose
   options open on demand.
 
-Check-in notifications (user decision 2026-12-03, extended 2026-12-04)
+Check-in notifications (user decision 2026-12-03, extended 2026-12-04;
+reminders in the habit form 2026-12-08)
 
-- Android app only, off by default, set per device in Settings & Data: a
-  list of up to 8 existing habits, each with its own 1–4 times a day
-  (local time). Number habits: five button values (default 1–5); label
-  habits: up to five of their labels; checkbox habits: one "Done" button.
+- Android app only, off by default, set per device (not synced):
+  reminders are set in each habit's create/edit form under "Reminders
+  on this device" (in the browser the form only says they are set in
+  the Android app). Up to 4 reminders per habit, for up to 8 habits.
+  A reminder = 1–4 times a day (local time) + a repetition: every day;
+  chosen days of the week; every N days (2–30) from a start date; every
+  N weeks (1–12) on chosen weekdays from a start date; or chosen days
+  of the month (a day a month does not have, e.g. the 31st, is skipped
+  that month). Buttons: number habits 1–5 buttons with editable values
+  (default 1–5); label habits 1–5 of their labels; checkbox habits one
+  "Done" button. Reminder changes are saved with the habit.
 - At each time a notification for that habit asks for the value (also on
   a paired watch where the phone's buttons are shown). A tap logs the
   value at the time of the tap, without opening the app, and dismisses
@@ -1019,8 +1032,12 @@ Check-in notifications (user decision 2026-12-03, extended 2026-12-04)
   their habit (shown as "Check-in" in History). Each tap has a stable
   identifier, so it is never saved twice; taps that cannot be saved are
   kept and shown, never discarded silently.
-- The notification permission is asked only when the feature is turned
-  on. Turning it off cancels all future check-ins on that device.
+- Settings & Data keeps the main on/off switch (the notification
+  permission is asked when turning it on), the list of reminders and
+  the check-ins that could not be saved. Turning it off cancels all
+  check-ins on that device; turning it on again restores them.
+  Settings saved before reminders existed become one "every day"
+  reminder per habit with the same times and buttons.
 
 Review sheet (user decision 2026-12-04)
 
@@ -1037,6 +1054,17 @@ Review sheet (user decision 2026-12-04)
   period has fewer than 5 days with data, the sheet says there is not
   enough data instead of showing a change. Missing days are never counted
   as zero; wording is descriptive only.
+- For each ticked measure except checkbox habits, the sheet says
+  whether the period is within the user's usual range: an individuals
+  chart on the comparison period (usual average ± 2.66 × the average
+  change between two days in a row that both have data). "Shift above /
+  below your usual level" when 8 or more days with data in a row fall on
+  the same side of the usual average; the days outside the range are
+  counted; otherwise "Within your usual range". Not shown with fewer
+  than 20 days with data (10 pairs of days in a row) in the comparison
+  period or fewer than 8 in the period. A note explains the method,
+  that it does not say why, and that values depending on the day
+  before make signals appear more often than they should.
 - For a ticked goal: its dates, status and whether its target is met so
   far. The user's comments from the period for the ticked habits can be
   added (off by default).
@@ -1057,6 +1085,9 @@ Starter habits and demo data (user decision 2026-12-04)
   (identifiers starting with
   "demo-", shown as "Demo" in History), and shows a "Demo data" banner on
   every page. The demo option never appears on a device that has data.
+- "Try with demo data" then opens Dashboard › Review on the last full
+  quarter with the demo measures ticked; from that quarter on the demo
+  shows more water a day, so one measure shows a shift.
 - While demo data is on a device, sync is paused there: the device cannot
   be linked and nothing is uploaded; real entries made meanwhile are
   uploaded after the demo data is removed.
@@ -1064,6 +1095,28 @@ Starter habits and demo data (user decision 2026-12-04)
   confirmation) deletes only the demo habits, entries and nights, in one
   step; real entries logged into a demo habit are kept in a new habit of
   the same name; every other record stays.
+
+Empty days counted as zero (user decision 2026-12-07)
+
+- For a stopwatch habit, a checkbox habit or a number habit whose daily
+  value is the total, the user can turn on "A day with no entry counts as
+  0" in the habit's edit form, with a start date (default: the day of the
+  habit's first entry, or today when it has none). Off by default; label,
+  text and average-value number habits do not offer it.
+- When it is on, each day without an entry from the start date until
+  yesterday (display timezone) counts as 0 (number), 0 minutes
+  (stopwatch) or not done (checkbox; such a day breaks a streak). Today
+  counts only once it has an entry. Days before the start date, and after
+  the habit was archived, stay missing. Days with entries always count
+  with their real values. No entry is created or deleted; turning the
+  rule off restores the previous figures.
+- The rule is applied to the daily values themselves, so the Dashboard,
+  Analysis, formulas, Goals, the review sheet and the local AI use the
+  same figures. Every figure that includes such days says so ("empty days
+  count as 0").
+- The rules are stored together as one synchronised setting, so they
+  reach the user's other devices and are kept in backups. An older app
+  version keeps the setting unchanged but ignores it until it is updated.
 
 App usage log (user decision 2026-11-29)
 
@@ -1225,7 +1278,7 @@ Report each feature's verification status accurately.
 4. Never claim untested functionality works.
 5. Never silently discard invalid data.
 6. Never destroy original imported health records.
-7. Never treat missing observations as zero.
+7. Never treat missing observations as zero, except where the user turned on a habit's "A day with no entry counts as 0" rule.
 8. Never calculate elapsed duration through local clock subtraction.
 9. Never expose secrets or service-role credentials.
 10. Never send raw personal health data to an LLM.

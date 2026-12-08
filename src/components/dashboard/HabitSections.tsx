@@ -18,6 +18,7 @@ import { fullPeriodLabel } from './periodLabels'
 import { StatTiles } from './StatTiles'
 import { SectionOrderControls, type SectionOrder } from './SectionOrderControls'
 import { TimeSeriesChart } from './TimeSeriesChart'
+import { countFilled } from '../../habits/emptyDays'
 
 const percent = (value: number) => `${Math.round(value * 100)} %`
 
@@ -52,6 +53,8 @@ interface CheckboxSectionProps {
   entryCount: number
   /** Goals on this habit (default: none). */
   goals?: readonly GoalBand[]
+  /** The habit's "A day with no entry counts as 0" rule is on. */
+  emptyDaysRule?: boolean
   order?: SectionOrder
 }
 
@@ -60,8 +63,10 @@ interface CheckboxSectionProps {
  * streaks, and the completion rate per period. Days without an entry are
  * neither done nor failed.
  */
-export function CheckboxSection({ title, daily, range, aggregation, entryCount, goals = [], order }: CheckboxSectionProps) {
+export function CheckboxSection({ title, daily, range, aggregation, entryCount, emptyDaysRule = false, goals = [], order }: CheckboxSectionProps) {
   const current = inRange(daily, range)
+  // Days without an entry counted as not done (the habit's rule); 0 when the rule is off.
+  const filled = countFilled(current)
   const previous = inRange(daily, previousPeriod(range))
   const summary = checkboxSummary(current.map((o) => ({ date: o.date, done: o.value === 1 })), range)
   const delta = deltaVersusPrevious('checkbox', current.map((o) => o.value), previous.map((o) => o.value))
@@ -84,8 +89,10 @@ export function CheckboxSection({ title, daily, range, aggregation, entryCount, 
                 value: summary.completionRate === null ? '—' : percent(summary.completionRate),
                 note: h.doneOf(summary.doneDays, summary.observedDays),
               },
-              { label: h.daysWithEntry, value: String(summary.observedDays), note: h.notDone(summary.notDoneDays) },
-              { label: h.daysWithoutEntry, value: String(summary.missingDays), note: h.notCounted },
+              { label: h.daysWithEntry, value: String(summary.observedDays - filled), note: h.notDone(summary.notDoneDays - filled) },
+              emptyDaysRule
+                ? { label: h.daysWithoutEntry, value: String(summary.missingDays + filled), note: h.emptyDaysNotDone(filled) }
+                : { label: h.daysWithoutEntry, value: String(summary.missingDays), note: h.notCounted },
               { label: h.longestStreak, value: h.days(summary.longestStreak), note: h.longestStreakNote },
               { label: h.currentStreak, value: h.days(summary.currentStreak) },
               delta.insufficient
@@ -125,6 +132,7 @@ export function CheckboxSection({ title, daily, range, aggregation, entryCount, 
 
       <p className="text-xs text-slate-500">
         {h.checkboxTrace(entryCount)}
+        {emptyDaysRule && ` ${h.emptyDaysNote(filled)}`}
       </p>
     </SectionFrame>
   )

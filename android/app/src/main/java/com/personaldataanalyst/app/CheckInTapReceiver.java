@@ -33,6 +33,8 @@ public class CheckInTapReceiver extends BroadcastReceiver {
             tap.put("at", System.currentTimeMillis());
             tap.put("timezone", TimeZone.getDefault().getID());
             tap.put("habitId", habitId);
+            String reminderId = intent.getStringExtra(CheckInNotifier.EXTRA_REMINDER_ID);
+            if (reminderId != null) tap.put("reminderId", reminderId);
             tap.put("value", new JSONTokener(valueJson).nextValue());
             tap.put("label", intent.getStringExtra(CheckInNotifier.EXTRA_LABEL));
             tap.put("button", intent.getIntExtra(CheckInNotifier.EXTRA_BUTTON, -1));

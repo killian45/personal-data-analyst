@@ -1,6 +1,6 @@
 import { messages } from '../i18n'
 import { getSettingValue, putSetting } from '../database/settings'
-import { getDeviceTimezone, isValidTimezone } from '../time/time'
+import { getDeviceTimezone, isValidTimezone, utcToLocalDateTime } from '../time/time'
 
 /**
  * Display timezone setting (PROJECT_SPEC.md §5.1).
@@ -40,6 +40,14 @@ export function resolveDisplayZone(
   }
 
   return setting
+}
+
+/**
+ * Today's date ("YYYY-MM-DD") in the display timezone; with "event"
+ * (each entry's own timezone) the device's timezone is used.
+ */
+export function displayToday(setting: DisplayTimezone, now = new Date(), deviceTimezone: string = getDeviceTimezone()): string {
+  return utcToLocalDateTime(now.toISOString(), resolveDisplayZone(setting, deviceTimezone, deviceTimezone)).slice(0, 10)
 }
 
 /** Plain-language description, e.g. for "Times shown in: …". */

@@ -114,7 +114,7 @@ export function SleepEditor({ session, onSave, onCancel }: SleepEditorProps) {
         </label>
         <textarea
           id={`${id}-comment`}
-          rows={4}
+          rows={2}
           maxLength={2000}
           value={form.comment}
           onChange={(event) => update({ comment: event.target.value })}

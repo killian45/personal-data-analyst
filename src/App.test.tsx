@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,6 +8,7 @@ import { db } from './database/db'
 import { getSettingValue, putSetting } from './database/settings'
 import { createEntry } from './database/entries'
 import { createHabit } from './database/habits'
+import { loadEmptyDayRules } from './database/emptyDayRules'
 
 /** History is a sub-tab of Log: open Log in the main menu first. */
 async function openHistory() {
@@ -19,6 +20,12 @@ async function openHistory() {
  * Whole-application tests: they check that the pages are connected to
  * the main navigation, not only that each component works on its own.
  */
+/** The Edit button of a habit's card on the Log page. */
+async function editButton(name: string) {
+  const card = (await screen.findByText(name, { selector: 'h3, h2, p, span' })).closest('article') as HTMLElement
+  return within(card).getByRole('button', { name: 'Edit' })
+}
+
 describe('App navigation', () => {
   beforeEach(async () => {
     // The app usage log has its own tests (src/appOpens); here it would add "App opened" entries.
@@ -126,6 +133,62 @@ describe('App navigation', () => {
     expect(screen.getByLabelText('Habit name')).toHaveValue('Water')
   })
 
+  it('turns on "A day with no entry counts as 0" in the habit edit form (edit only, allowed types only)', async () => {
+    const gym = await createHabit({ name: 'Gym', type: 'checkbox' })
+    await createHabit({ name: 'Weight', type: 'number', dailyAggregation: 'mean' })
+    await createHabit({ name: 'Mood', type: 'label', labelOptions: ['Good', 'Bad'] })
+    await createEntry({ habitId: gym.id, value: true, occurredStart: '2026-11-04T08:00:00.000Z', timezone: 'Europe/Paris' })
+
+    render(<App />)
+    await userEvent.click(await editButton('Gym'))
+
+    const rule = await screen.findByRole('checkbox', { name: 'A day with no entry counts as 0' })
+    expect(rule).not.toBeChecked()
+    await userEvent.click(rule)
+    // Default start: the day of the first entry.
+    expect(screen.getByLabelText('Counts from (dd/mm/yyyy)')).toHaveValue('04/11/2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Habit updated successfully.')).toBeInTheDocument()
+    expect(await loadEmptyDayRules()).toEqual({ [gym.id]: { from: '2026-11-04', until: null } })
+    expect(await db.entries.count()).toBe(1)
+
+    // Shown as on when edited again; turning it off removes it.
+    await userEvent.click(await editButton('Gym'))
+    const again = await screen.findByRole('checkbox', { name: 'A day with no entry counts as 0' })
+    await waitFor(() => expect(again).toBeChecked())
+    await userEvent.click(again)
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Habit updated successfully.')).toBeInTheDocument()
+    expect(await loadEmptyDayRules()).toEqual({})
+
+    // An average-value number habit explains why it is not offered; a label habit shows nothing.
+    await userEvent.click(await editButton('Weight'))
+    expect(await screen.findByText(/only offered when the daily value is the total/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'A day with no entry counts as 0' })).not.toBeInTheDocument()
+    await userEvent.click(await editButton('Mood'))
+    expect(screen.queryByRole('checkbox', { name: 'A day with no entry counts as 0' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/only offered when the daily value is the total/)).not.toBeInTheDocument()
+
+    // The create form does not offer it.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getByRole('button', { name: '＋ Create a habit' }))
+    expect(screen.queryByRole('checkbox', { name: 'A day with no entry counts as 0' })).not.toBeInTheDocument()
+  })
+
+  it('refuses an invalid start date for the rule and saves nothing', async () => {
+    const gym = await createHabit({ name: 'Gym', type: 'checkbox' })
+    render(<App />)
+    await userEvent.click(await editButton('Gym'))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'A day with no entry counts as 0' }))
+    const from = screen.getByLabelText('Counts from (dd/mm/yyyy)')
+    await userEvent.clear(from)
+    await userEvent.type(from, '31/02/2026')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText(/as dd\/mm\/yyyy/)).toBeInTheDocument()
+    expect(await loadEmptyDayRules()).toEqual({})
+    expect((await db.habits.get(gym.id))?.name).toBe('Gym')
+  })
+
   it('does not show "App opened" on Data Logging (the app fills it), and moves other habits past it', async () => {
     const water = await createHabit({ name: 'Water', type: 'number', unit: 'ml' })
     const opened = await createHabit({ name: 'App opened', type: 'number', unit: null })
@@ -224,6 +287,7 @@ describe('App navigation', () => {
     expect(await screen.findByText('Entry updated.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /^Delete Water/ }))
+    await userEvent.click(within(screen.getByRole('group', { name: /^Delete Water · / })).getByRole('button', { name: 'Delete' }))
     expect(await screen.findByText('No entries yet. Log your first entry on the Log page.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -297,6 +361,7 @@ describe('App navigation', () => {
     // Delete the Water entry in the Personal Data Log.
     await openHistory()
     await userEvent.click(await screen.findByRole('button', { name: /^Delete Water/ }))
+    await userEvent.click(within(screen.getByRole('group', { name: /^Delete Water · / })).getByRole('button', { name: 'Delete' }))
     await screen.findByText('No entries yet. Log your first entry on the Log page.')
 
     // Restore both in Settings & Data.
@@ -307,8 +372,10 @@ describe('App navigation', () => {
     await userEvent.click(screen.getByText('Deleted data', { selector: 'summary span' }))
     expect(deletedSection?.open).toBe(true)
     await userEvent.click(await screen.findByRole('button', { name: 'Restore habit Gym' }))
+    await userEvent.click(within(screen.getByRole('group', { name: /^Restore habit Gym/ })).getByRole('button', { name: 'Restore' }))
     await screen.findByText('Restored: Gym.')
     await userEvent.click(screen.getByRole('button', { name: /^Restore entry Water/ }))
+    await userEvent.click(within(screen.getByRole('group', { name: /^Restore Water/ })).getByRole('button', { name: 'Restore' }))
     await screen.findByText(/^Restored: Water/)
 
     await openHistory()

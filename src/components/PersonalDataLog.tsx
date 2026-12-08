@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 
 import { deleteEntry, restoreEntry, updateEntry } from '../database/entries'
 import { deleteExternalSample, restoreExternalSample } from '../database/externalSamples'
@@ -16,6 +16,7 @@ import { loadLogRows } from '../log/loadLogRows'
 import type { LogData } from '../log/loadLogRows'
 import {
   DEFAULT_LOG_CRITERIA,
+  describeRowForDelete,
   filterSortPage,
   HABIT_TYPE_LABELS,
   LOCATION_ROW_HABIT_ID,
@@ -81,6 +82,33 @@ export function PersonalDataLog({ displayTimezone = 'event' }: PersonalDataLogPr
     description: string
   } | null>(null)
 
+  // Delete asks first, inside the row: only one row asks at a time.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null)
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>())
+  const focusAfterCancel = useRef<string | null>(null)
+
+  // Focus goes to Cancel (not Delete) when a confirmation opens, and back
+  // to the row's Delete button when it is cancelled.
+  useEffect(() => {
+    if (confirmingId !== null) {
+      confirmCancelRef.current?.focus()
+      return
+    }
+
+    const rowId = focusAfterCancel.current
+    focusAfterCancel.current = null
+
+    if (rowId !== null) {
+      deleteButtons.current.get(rowId)?.focus()
+    }
+  }, [confirmingId])
+
+  function cancelDelete() {
+    focusAfterCancel.current = confirmingId
+    setConfirmingId(null)
+  }
+
   useEffect(() => {
     let cancelled = false
 
@@ -140,6 +168,7 @@ export function PersonalDataLog({ displayTimezone = 'event' }: PersonalDataLogPr
   }
 
   async function handleDelete(entryId: string, kind: LogRow['kind'], description: string) {
+    setConfirmingId(null)
     setActionError('')
     setActionStatus('')
     setBusyId(entryId)
@@ -484,6 +513,7 @@ export function PersonalDataLog({ displayTimezone = 'event' }: PersonalDataLogPr
                 const sleep = data.sleepById.get(row.id)
                 const habit = data.habits.find((item) => item.id === row.habitId)
                 const description = `${row.habitName}, ${row.dateLabel} ${row.timeLabel}`
+                const confirmDescription = describeRowForDelete(row)
 
                 return (
                 <Fragment key={row.id}>
@@ -509,34 +539,84 @@ export function PersonalDataLog({ displayTimezone = 'event' }: PersonalDataLogPr
                   <td className="whitespace-nowrap px-4 py-3">{row.sourceLabel}</td>
                   <td className="max-w-xs break-words px-4 py-3 text-slate-600">{row.comment}</td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <div className="flex gap-2">
-                      {/* Imported screen time and location are originals: delete only. */}
-                      {row.kind !== 'screen_time' && row.kind !== 'location' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionError('')
-                          setActionStatus('')
-                          setEditingId(editingId === row.id ? null : row.id)
+                    {confirmingId === row.id ? (
+                      // Escape closes the question, like Cancel.
+                      <div
+                        role="group"
+                        aria-labelledby={`${id}-confirm-delete`}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            event.preventDefault()
+                            cancelDelete()
+                          }
                         }}
-                        aria-label={t.dataLog.editRow(description)}
-                        aria-expanded={editingId === row.id}
-                        className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                        className="w-56 whitespace-normal rounded-md border border-red-200 bg-red-50 p-2"
                       >
-                        {t.common.edit}
-                      </button>
-                      )}
+                        <p id={`${id}-confirm-delete`} className="text-xs font-medium text-red-700">
+                          {t.dataLog.confirmDelete(confirmDescription)}
+                        </p>
 
-                      <button
-                        type="button"
-                        disabled={busyId === row.id}
-                        onClick={() => void handleDelete(row.id, row.kind, description)}
-                        aria-label={t.dataLog.deleteRow(description)}
-                        className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {t.common.delete}
-                      </button>
-                    </div>
+                        <div className="mt-2 flex gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === row.id}
+                            onClick={() => void handleDelete(row.id, row.kind, confirmDescription)}
+                            className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                          >
+                            {t.common.delete}
+                          </button>
+
+                          <button
+                            ref={confirmCancelRef}
+                            type="button"
+                            onClick={cancelDelete}
+                            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-100"
+                          >
+                            {t.common.cancel}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex gap-2">
+                        {/* Imported screen time and location are originals: delete only. */}
+                        {row.kind !== 'screen_time' && row.kind !== 'location' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionError('')
+                            setActionStatus('')
+                            setEditingId(editingId === row.id ? null : row.id)
+                          }}
+                          aria-label={t.dataLog.editRow(description)}
+                          aria-expanded={editingId === row.id}
+                          className="rounded-md border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+                        >
+                          {t.common.edit}
+                        </button>
+                        )}
+
+                        <button
+                          type="button"
+                          ref={(element) => {
+                            if (element) {
+                              deleteButtons.current.set(row.id, element)
+                            } else {
+                              deleteButtons.current.delete(row.id)
+                            }
+                          }}
+                          disabled={busyId === row.id}
+                          onClick={() => {
+                            setActionError('')
+                            setActionStatus('')
+                            setConfirmingId(row.id)
+                          }}
+                          aria-label={t.dataLog.deleteRow(description)}
+                          className="rounded-md border border-red-200 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {t.common.delete}
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
 
